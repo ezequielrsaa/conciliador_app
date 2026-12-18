@@ -23,7 +23,7 @@ PostgreSQL en Supabase (decisión: relacional, no Mongo — ver CLAUDE.md). Borr
 
 ## Reglas de alertas (etapa 5, a implementar)
 Comparan el mes contra el histórico de la misma sucursal:
-- **Negocio con faltantes nuevos**: un negocio con `falta_en_bc_cantidad > 0` que no tuvo faltantes en los 12 meses anteriores (ej. Banco Nación en nov 2026).
+- **Negocio con faltantes nuevos**: una sede (`negocio_vendedor` de las excepciones "Falta en BC"; si viene vacío, `negocio`) con faltantes en el mes que no tuvo faltantes en los 12 meses anteriores (ej. Banco Nación en nov 2026). **No** usar `resumen_negocio.falta_en_bc_cantidad`: agrupa por `Negocio` (ver decisión en `CLAUDE.md`). Agrupar con `app/conciliacion/sedes.py` (`faltantes_por_sede`).
 - **Faltantes fuera de rango**: monto faltante > promedio + 2 desvíos de los meses anteriores.
 - **Comisión persistente**: negocio con alertas de comisión N meses seguidos (ej. Chango Más Talleres).
 - **Volumen atípico**: cantidad de cobros MP ±10 % vs promedio de los últimos 6 meses.

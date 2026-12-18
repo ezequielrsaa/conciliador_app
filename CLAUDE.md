@@ -31,26 +31,31 @@ Al terminar una tarea: tildala en `docs/plan.md` y anotá acá cualquier decisi�
 | Mes de la conciliación | Se detecta de la Fecha de Aprobación del archivo MP; si el usuario indica otro, error 422 | Evita cargar un reporte en el mes equivocado |
 | Duplicados | 409 si el mes ya está cargado (salvo `reemplazar=true`) o si un archivo (sha256) ya se usó en otro mes | |
 | Sucursal sin login (temporal) | Header `X-Sucursal-Id` o `SUCURSAL_ID` del `.env` | Hasta la etapa 6 (Supabase Auth + JWT) |
+| Config del frontend | `frontend/.env.local` (`VITE_API_URL`, `VITE_SUCURSAL_ID`), no el `.env` de la raíz | Lo `VITE_*` queda público en el navegador; el `.env` raíz tiene secretos |
+| Gráficos | Recharts para barras apiladas por mes; barras por negocio con CSS | Como la maqueta; sin otra dependencia |
+| Montos de faltantes en el tablero | **Precio final** (desde `excepciones`); monto conciliado en **monto recibido** (desde `resumen_negocio`) | Así los informa la maqueta aprobada (nov: $765.800; en recibido serían $719.125,89) |
+| Por qué negocio se muestra cada cosa | **Faltantes** (Falta en BC / Falta en archivo MP) → por `negocio_vendedor` (la sede que vendió y cobró; si viene vacío, `negocio`), agrupando `excepciones`. **Exceso de comisión** → por `Negocio` (`resumen_negocio`). La alerta de etapa 5 "negocio con faltantes nuevos" también usa `negocio_vendedor` | La regla de sede está **en los dos lados**: `backend/app/conciliacion/sedes.py` (alertas, se graban al guardar) y `frontend/src/lib/sedes.ts` (solo interfaz). **Si cambia, cambiarla en ambos** (y sus tests). El motor y `resumen_negocio` siguen agrupando por `Negocio` (no se tocan). En nov, por `Negocio` los 13 faltantes caen en 2 negocios; por `negocio_vendedor` son todos de Banco Nación |
 
 ## Estructura
 ```
 backend/
   app/conciliacion/engine.py   motor (funciones puras, sin DB) ← validado con datos reales
+  app/conciliacion/sedes.py    regla de sede de los faltantes (negocio_vendedor → negocio). Misma regla en frontend/src/lib/sedes.ts
   app/db/repositorio.py        TODA la SQL (psycopg). Filtra siempre por sucursal_id
   app/servicios.py             casos de uso (cargar_conciliacion) usados por API y scripts
   app/storage.py               subida de originales a Supabase Storage (StorageNulo en dev/tests)
   app/config.py                variables de entorno (lee ../.env)
   app/main.py                  API FastAPI
   scripts/                     conciliar_cli, aplicar_migraciones, crear_sucursal, cargar_historico
-  tests/                       test_engine, test_api (sin base), test_db (TEST_DATABASE_URL), test_datos_reales (CONCILIADOR_DATOS)
+  tests/                       test_engine, test_sedes, test_api (sin base), test_db (TEST_DATABASE_URL), test_datos_reales (CONCILIADOR_DATOS)
 db/migrations/                 001_init.sql (tablas + RLS), 002_storage_bucket.sql
 db/test_stubs.sql              imita auth/storage de Supabase para testear en Postgres común
 docs/plan.md                   etapas y checklist
 docs/supabase.md               cómo conectar el proyecto a Supabase en la nube
 docs/logica-conciliacion.md    reglas, formato de archivos, resultados reales y hallazgos
 docs/modelo-datos.md           tablas, principios y reglas de alertas
-docs/diseno/                   maqueta aprobada (tablero.html) + tokens de estilo y bloques
-frontend/                      vacío: crear con Vite (etapa 4)
+docs/diseno/                   maqueta aprobada: tablero.html, capturas tablero.png y tablero-celular.png, tokens y bloques
+frontend/                      React + Vite + TS: src/api (cliente), src/componentes (bloques 1–7), src/lib/formato.ts (es-AR)
 ```
 
 ## API (etapa 3)
@@ -58,8 +63,8 @@ frontend/                      vacío: crear con Vite (etapa 4)
 |---|---|
 | `POST /conciliaciones/preview` (+ `/excepciones.xlsx`) | Concilia sin guardar |
 | `POST /conciliaciones` | Multipart `archivo_mp`, `archivo_bc`, `periodo?` (AAAA-MM), `tolerancia?`, `reemplazar?`. 201 / 409 / 422 |
-| `GET /conciliaciones` | Histórico, mes más nuevo primero |
-| `GET /conciliaciones/{id}` | Detalle + `por_negocio` |
+| `GET /conciliaciones` | Histórico, mes más nuevo primero. Incluye `falta_en_bc_monto`, `falta_en_mp_monto` (precio final) y `monto_conciliado` |
+| `GET /conciliaciones/{id}` | Detalle + `por_negocio` + `alertas` |
 | `GET /conciliaciones/{id}/excepciones?tipo=` | Excepciones del mes |
 | `GET /conciliaciones/{id}/excepciones.xlsx` | Excel para reclamar |
 | `PATCH /conciliaciones/{id}` | `{"estado": "Revisar" / "Reclamado" / "Conciliado"}` |
@@ -73,6 +78,7 @@ pip install -r requirements.txt
 python -m pytest -q                                   # sin variables: corren los tests sin base
 # .env en la raíz: CONCILIADOR_DATOS (tests con reportes reales), TEST_DATABASE_URL (tests de base)
 uvicorn app.main:app --reload                         # API en http://localhost:8000/docs
+cd ../frontend && npm install && npm run dev          # tablero en http://localhost:5173 (copiar .env.example a .env.local)
 python -m scripts.aplicar_migraciones [--ver]
 python -m scripts.crear_sucursal "Nombre"
 python -m scripts.cargar_historico [--reemplazar] [--mes AAAA-MM MP.xlsx BC.xlsx]
@@ -90,12 +96,14 @@ python -m scripts.conciliar_cli "<PROCESADOR MP>.xlsx" "<REPORTE BC>.xlsx" --exc
 - Cambios de esquema: nueva migración numerada en `db/migrations/` (nunca editar una ya aplicada).
 - Textos de la interfaz en español rioplatense con voseo ("Cargá", "Arrastrá"). Números en formato es-AR.
 - El frontend sigue `docs/diseno/` (estructura de bloques, colores, tipografías). No inventar otro estilo.
+  Mirar `docs/diseno/tablero.png` antes de empezar y comparar el resultado contra esa captura.
 - Columnas de los reportes se referencian por **nombre**, nunca por letra.
 
 ## Estado actual
 Etapas 1, 2 y 3 terminadas. Supabase en la nube conectado: proyecto `sp_conciliaciones` (plan gratuito, región
 sa-east-1, conexión por Session pooler), con tablas, una sucursal y el histórico de oct y nov 2026 cargado
-(datos y Excel originales en Storage). Siguiente: etapa 4 (frontend).
+(datos y Excel originales en Storage). Etapa 4 en curso: tablero (bloques 1–7) hecho con datos reales;
+falta probar la carga de un mes desde el navegador y la vista de excepciones.
 
 Lecciones de la puesta en marcha:
 - La conexión directa `db.<ref>.supabase.co` es solo IPv6 y no resuelve en redes IPv4: usar siempre el Session pooler.
@@ -105,3 +113,4 @@ Lecciones de la puesta en marcha:
 ## Preguntas abiertas
 - ¿Las otras sucursales reciben su propio Reporte BC o todas sacan el mismo reporte general? (El de nov trae varios negocios mezclados.) Define si una "sucursal" del sistema equivale a un "Negocio" del reporte.
 - Faltantes de Banco Nación en nov 2026: confirmar con Sport Club por qué no figuran en el Reporte BC.
+- Confirmar con Sport Club que `Negocio vendedor` es la sede responsable del cobro (base de cómo se muestran los faltantes).

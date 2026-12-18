@@ -176,8 +176,33 @@ class Repositorio:
     def listar_conciliaciones(self, sucursal_id: str) -> list[dict]:
         with self._conexion() as con:
             return con.execute(
-                "select * from conciliaciones where sucursal_id = %s order by periodo desc",
-                (sucursal_id,),
+                # Faltantes en PRECIO FINAL (lo que pagó el socio; así los informa el tablero: nov = $765.800),
+                # sumados desde excepciones. Monto conciliado en MONTO RECIBIDO, desde resumen_negocio.
+                """
+                select c.*,
+                       coalesce(e.falta_en_bc_monto, 0) as falta_en_bc_monto,
+                       coalesce(e.falta_en_mp_monto, 0) as falta_en_mp_monto,
+                       coalesce(r.monto_conciliado, 0)  as monto_conciliado
+                from conciliaciones c
+                left join (
+                    select conciliacion_id,
+                           sum(cobros_mp_monto - falta_en_bc_monto - diferencia_monto) as monto_conciliado
+                    from resumen_negocio
+                    where sucursal_id = %s
+                    group by conciliacion_id
+                ) r on r.conciliacion_id = c.id
+                left join (
+                    select conciliacion_id,
+                           sum(precio_final) filter (where tipo = 'Falta en BC')         as falta_en_bc_monto,
+                           sum(precio_final) filter (where tipo = 'Falta en archivo MP') as falta_en_mp_monto
+                    from excepciones
+                    where sucursal_id = %s
+                    group by conciliacion_id
+                ) e on e.conciliacion_id = c.id
+                where c.sucursal_id = %s
+                order by c.periodo desc
+                """,
+                (sucursal_id, sucursal_id, sucursal_id),
             ).fetchall()
 
     def obtener_conciliacion(self, sucursal_id: str, conciliacion_id: str) -> dict:
@@ -192,6 +217,11 @@ class Repositorio:
                 "select * from resumen_negocio where conciliacion_id = %s "
                 "order by alerta_comision_monto desc, falta_en_bc_monto desc, negocio",
                 (conciliacion_id,),
+            ).fetchall()
+            c["alertas"] = con.execute(
+                "select id, regla, negocio, mensaje, datos, creado_en from alertas "
+                "where sucursal_id = %s and conciliacion_id = %s order by creado_en, id",
+                (sucursal_id, conciliacion_id),
             ).fetchall()
             return c
 

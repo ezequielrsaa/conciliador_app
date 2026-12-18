@@ -1,0 +1,93 @@
+// Tablero: bloques 1–7 de docs/diseno/README.md.
+import { useCallback, useEffect, useState } from 'react'
+import { api, ErrorApi } from './api/client'
+import type { Conciliacion, DetalleConciliacion } from './api/tipos'
+import { Alertas } from './componentes/Alertas'
+import { CargarMes } from './componentes/CargarMes'
+import { Encabezado } from './componentes/Encabezado'
+import { ExcesoPorNegocio } from './componentes/ExcesoPorNegocio'
+import { GraficoMensual } from './componentes/GraficoMensual'
+import { Historico } from './componentes/Historico'
+import { Indicadores } from './componentes/Indicadores'
+import { mesSiguiente } from './lib/formato'
+
+const mensaje = (ex: unknown) => (ex instanceof ErrorApi ? ex.message : 'Ocurrió un error inesperado.')
+
+export default function App() {
+  const [conciliaciones, setConciliaciones] = useState<Conciliacion[] | null>(null)
+  const [seleccionadaId, setSeleccionadaId] = useState<string | null>(null)
+  const [detalle, setDetalle] = useState<DetalleConciliacion | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const cargarLista = useCallback(async (seleccionar?: string) => {
+    try {
+      const lista = await api.listarConciliaciones()
+      setConciliaciones(lista)
+      setError(null)
+      setSeleccionadaId((actual) => seleccionar ?? (lista.some((c) => c.id === actual) ? actual : lista[0]?.id ?? null))
+    } catch (ex) {
+      setError(mensaje(ex))
+    }
+  }, [])
+
+  useEffect(() => {
+    cargarLista()
+  }, [cargarLista])
+
+  useEffect(() => {
+    if (!seleccionadaId) {
+      setDetalle(null)
+      return
+    }
+    let vigente = true
+    setDetalle(null)
+    api.obtenerConciliacion(seleccionadaId)
+      .then((d) => vigente && setDetalle(d))
+      .catch((ex) => vigente && setError(mensaje(ex)))
+    return () => {
+      vigente = false
+    }
+  }, [seleccionadaId])
+
+  const lista = conciliaciones ?? []
+  const seleccionada = lista.find((c) => c.id === seleccionadaId) ?? null
+  const detalleVigente = detalle && detalle.id === seleccionadaId ? detalle : null
+
+  return (
+    <div className="pagina">
+      <main className="contenedor">
+        <Encabezado conciliaciones={lista} seleccionada={seleccionada} onSeleccionar={setSeleccionadaId} />
+
+        {error && (
+          <div className="aviso aviso-error" role="alert">
+            {error}
+            <div className="aviso-acciones">
+              <button type="button" className="boton boton-secundario" onClick={() => cargarLista()}>
+                Reintentar
+              </button>
+            </div>
+          </div>
+        )}
+
+        <CargarMes mesSiguiente={mesSiguiente(lista[0]?.periodo)} onCargado={(c) => cargarLista(c.id)} />
+
+        {conciliaciones === null && !error && <p className="vacio">Cargando conciliaciones…</p>}
+
+        {seleccionada && (
+          <>
+            <Indicadores conciliacion={seleccionada} />
+            <div className="fila-graficos">
+              <GraficoMensual conciliaciones={lista} periodoSeleccionado={seleccionada.periodo} />
+              <ExcesoPorNegocio periodo={seleccionada.periodo} porNegocio={detalleVigente?.por_negocio ?? null} />
+            </div>
+            <Alertas alertas={detalleVigente?.alertas ?? null} />
+          </>
+        )}
+
+        {conciliaciones !== null && (
+          <Historico conciliaciones={lista} seleccionadaId={seleccionadaId} onSeleccionar={setSeleccionadaId} />
+        )}
+      </main>
+    </div>
+  )
+}

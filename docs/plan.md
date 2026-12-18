@@ -28,14 +28,16 @@ Tildar cada tarea al terminarla y anotar decisiones nuevas en `CLAUDE.md`.
 - [x] Tests de base y API (`tests/test_db.py`, necesitan `TEST_DATABASE_URL`)
 
 ## Etapa 4 — Frontend (React + Vite + TypeScript)
-- [ ] Crear proyecto en `frontend/` (ver `frontend/README.md`)
-- [ ] Replicar `docs/diseno/tablero.html` como componentes (bloques 1–7 de `docs/diseno/README.md`)
-- [ ] Carga de archivos con progreso y errores legibles (formato inválido, mes ya cargado)
-- [ ] Gráficos (barras apiladas por mes, barras por negocio). Librería sugerida: Recharts
+- [x] Crear proyecto en `frontend/` (ver `frontend/README.md`)
+- [x] Replicar `docs/diseno/tablero.html` como componentes (bloques 1–7 de `docs/diseno/README.md`), con datos reales de oct/nov
+- [x] API para el tablero: `GET /conciliaciones` suma montos de faltantes (precio final) y monto conciliado (recibido); `GET /conciliaciones/{id}` trae `alertas`
+- [ ] Carga de archivos con progreso y errores legibles (formato inválido, mes ya cargado). Hecha en `CargarMes.tsx`; **falta probarla desde el navegador con un mes real** (dic 2026)
+- [x] Gráficos (barras apiladas por mes con Recharts, barras por negocio con CSS)
 - [ ] Vista de excepciones del mes: filtro por tipo/negocio, cambio de estado de reclamo, notas
-- [ ] Formato es-AR en todos los números
+- [x] Formato es-AR en todos los números (`src/lib/formato.ts`)
 
 ## Etapa 5 — Alertas automáticas
+- [x] Regla de sede de los faltantes (`negocio_vendedor` → `negocio`) en `app/conciliacion/sedes.py`, con tests (`test_sedes.py`). Misma regla en `frontend/src/lib/sedes.ts`
 - [ ] Implementar las reglas de `docs/modelo-datos.md` como funciones puras con tests
 - [ ] Generarlas al guardar cada conciliación
 

@@ -67,6 +67,19 @@ def test_guardar_y_leer(repo):
     assert repo.listar_conciliaciones(suc)[0]["id"] == c["id"]
 
 
+def test_listado_con_montos_y_detalle_con_alertas(repo):
+    suc = repo.crear_sucursal("Test")
+    mp, bc = reportes()
+    c = cargar_conciliacion(repo, StorageNulo(), suc, mp, bc)
+    fila_listado = repo.listar_conciliaciones(suc)[0]
+    # a = OK (recibido 95), b = diferencia, c = falta en BC, z = falta en MP (precio final 100)
+    assert float(fila_listado["monto_conciliado"]) == 95          # monto recibido
+    assert float(fila_listado["falta_en_bc_monto"]) == 100        # precio final
+    assert float(fila_listado["falta_en_mp_monto"]) == 100
+    detalle = repo.obtener_conciliacion(suc, str(c["id"]))
+    assert detalle["alertas"] == []
+
+
 def test_mes_repetido_y_reemplazo(repo):
     suc = repo.crear_sucursal("Test")
     mp, bc = reportes()

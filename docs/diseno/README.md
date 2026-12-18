@@ -1,6 +1,13 @@
 # Diseño del tablero
 
-`tablero.html` es la maqueta aprobada por el cliente (abrirla en el navegador). Tiene **datos de ejemplo**:
+`tablero.html` es la maqueta aprobada por el cliente (abrirla en el navegador).
+Capturas de referencia para comparar visualmente lo que se construye:
+- `tablero.png`: escritorio, 1440 px de ancho.
+- `tablero-celular.png`: celular, 390 px de ancho (las grillas se apilan).
+
+Al terminar cada bloque del frontend, sacar una captura y compararla contra `tablero.png`.
+
+La maqueta tiene **datos de ejemplo**:
 octubre y noviembre 2026 se basan en los resultados reales; enero–septiembre y las alertas son inventados.
 Original editable en Claude Design: https://claude.ai/artifact/Lro7sLfHKZMQTvwgfB9fzR
 

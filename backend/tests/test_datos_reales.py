@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from app.conciliacion import conciliar_archivos, FALTA_EN_BC, OK, DIFERENCIA
+from app.conciliacion.sedes import sede_de
 
 BASE = os.environ.get("CONCILIADOR_DATOS")
 pytestmark = pytest.mark.skipif(not BASE, reason="CONCILIADOR_DATOS no definida")
@@ -40,6 +41,8 @@ def test_noviembre_2026():
     faltan = [x for x in r.excepciones if x["tipo"] == FALTA_EN_BC]
     assert sum(x["Precio Final"] for x in faltan) == pytest.approx(765800)
     assert {x["Negocio vendedor"] for x in faltan} == {"SportClub Banco Nación"}
+    # Regla de sede (app/conciliacion/sedes.py): los 13 son de Banco Nación aunque `Negocio` diga otra cosa.
+    assert {sede_de(x["Negocio vendedor"], x["Negocio"]) for x in faltan} == {"SportClub Banco Nación"}
 
 
 def test_octubre_2026():
