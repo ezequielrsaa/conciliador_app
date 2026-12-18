@@ -180,6 +180,26 @@ h2 { margin: 0; font-size: 18px; font-weight: 600; }
 
 /* Bloque 8: excepciones del mes (no está en la maqueta; usa solo tokens existentes) */
 .estado-mes { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.boton-estado {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: default;
+}
+/* El actual toma fondo y color del chip del histórico (.chip-Revisar / -Reclamado / -Conciliado) */
+.boton-estado:not([aria-pressed='true']) {
+  background: #FFFFFF;
+  border-color: var(--borde-boton);
+  color: var(--texto-2);
+  font-weight: 500;
+  cursor: pointer;
+}
+.boton-estado:disabled:not([aria-pressed='true']) { opacity: 0.5; cursor: wait; }
+.boton-estado:focus-visible { outline: 2px solid var(--azul); outline-offset: 2px; }
 .filtros { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
 .chips-tipo { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip-filtro {

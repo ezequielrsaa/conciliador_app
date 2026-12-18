@@ -44,6 +44,9 @@ export const partesPeriodo = (periodo: string) => {
   return { anio: a, mes: m }
 }
 
+/** "noviembre" (solo el nombre del mes) */
+export const nombreMes = (periodo: string) => MESES[partesPeriodo(periodo).mes - 1]
+
 /** "noviembre 2026" */
 export const mesLargo = (periodo: string) => {
   const { anio, mes } = partesPeriodo(periodo)

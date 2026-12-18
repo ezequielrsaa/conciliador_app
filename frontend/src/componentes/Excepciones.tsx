@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, ErrorApi } from '../api/client'
 import type { Conciliacion, EstadoConciliacion, EstadoReclamo, Excepcion, TipoExcepcion } from '../api/tipos'
-import { mesLargo, num, pesos, sinPrefijo } from '../lib/formato'
+import { mesLargo, nombreMes, num, pesos, sinPrefijo } from '../lib/formato'
 import { sedeDe } from '../lib/sedes'
 
 const TIPOS: { tipo: TipoExcepcion; corto: string }[] = [
@@ -107,8 +107,8 @@ export function Excepciones({ conciliacion: c, onEstadoCambiado }: Props) {
               {grupos.map((g) => <option key={g} value={g}>{sinPrefijo(g)}</option>)}
             </select>
             <select className="selector selector-chico" value={estado}
-              onChange={(e) => setEstado(e.target.value as EstadoReclamo | '')} aria-label="Estado de reclamo">
-              <option value="">Todos los estados</option>
+              onChange={(e) => setEstado(e.target.value as EstadoReclamo | '')} aria-label="Filtrar por estado de reclamo">
+              <option value="">Todos los reclamos</option>
               {ESTADOS_RECLAMO.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
             <span className="secundario">
@@ -179,16 +179,26 @@ function EstadoDelMes({ conciliacion: c, onCambiado }: { conciliacion: Conciliac
     }
   }
 
+  // Acción (no filtro): tres botones con el estado actual resaltado con los colores del chip del histórico.
+  const texto = `Marcar ${nombreMes(c.periodo)} como:`
   return (
-    <label className="estado-mes">
-      <span className="secundario">Estado del mes</span>
-      <select className="selector selector-chico" value={valor} disabled={guardando}
-        onChange={(e) => cambiar(e.target.value as EstadoConciliacion)}>
-        {ESTADOS_MES.map((s) => <option key={s} value={s}>{s}</option>)}
-      </select>
+    <div className="estado-mes" role="group" aria-label={texto}>
+      <span className="secundario">{texto}</span>
+      {ESTADOS_MES.map((s) => (
+        <button
+          key={s}
+          type="button"
+          className={`boton-estado${s === valor ? ` chip-${s}` : ''}`}
+          aria-pressed={s === valor}
+          disabled={guardando}
+          onClick={() => s !== valor && cambiar(s)}
+        >
+          {s}
+        </button>
+      ))}
       {guardando && <span className="secundario">Guardando…</span>}
       {error && <span className="texto-error">{error}</span>}
-    </label>
+    </div>
   )
 }
 
