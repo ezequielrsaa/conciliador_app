@@ -1,0 +1,28 @@
+# Reportes reales: tienen datos de socios. NUNCA al repositorio.
+*.xlsx
+*.xls
+*.csv
+datos/
+!backend/tests/fixtures/*.xlsx
+
+# Secretos
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Node
+node_modules/
+dist/
+
+# SO / editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

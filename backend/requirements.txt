@@ -1,0 +1,10 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+pandas>=2.2
+openpyxl>=3.1
+python-calamine>=0.2        # lectura rápida de .xlsx (7 s vs 31 s el Reporte BC)
+psycopg[binary]>=3.2
+httpx>=0.27
+python-dotenv>=1.0
+pytest>=8

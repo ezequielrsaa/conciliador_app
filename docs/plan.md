@@ -1,0 +1,55 @@
+# Plan de trabajo
+
+Tildar cada tarea al terminarla y anotar decisiones nuevas en `CLAUDE.md`.
+
+## Etapa 1 — Motor de conciliación ✅
+- [x] `engine.py`: lectura y validación de los .xlsx, cruce, estados, alertas, resumen por negocio
+- [x] Tests sintéticos (`tests/test_engine.py`)
+- [x] Tests de regresión con oct/nov 2026 reales (`tests/test_datos_reales.py`, pasan)
+- [x] CLI `scripts/conciliar_cli.py` con exportación de excepciones a Excel
+
+## Etapa 2 — API sin base de datos ✅
+- [x] FastAPI: `GET /health`, `POST /conciliaciones/preview`, `POST /conciliaciones/preview/excepciones.xlsx`
+- [x] Tests de API (`tests/test_api.py`)
+- [x] Medir tiempo y memoria con el Reporte BC real (~24 MB, 126 mil filas): **~12 s y ~800 MB de pico** con `python-calamine` (con openpyxl eran ~31 s solo de lectura). Queda síncrono, sin jobs. El servidor necesita ≥ 1 GB de RAM.
+
+## Etapa 3 — Base de datos (Supabase) ✅
+- [x] Crear proyecto Supabase y completar `.env` (guía: `docs/supabase.md`). Gratis para desarrollo; Pro antes de producción (el gratuito se pausa tras 1 semana sin uso)
+- [x] Revisar `db/migrations/001_init.sql` y agregar `002_storage_bucket.sql`; probadas en Postgres 16 con `db/test_stubs.sql`
+- [x] Aplicar migraciones en Supabase: `python -m scripts.aplicar_migraciones`
+- [x] Capa de acceso a datos separada (`app/db/repositorio.py`, psycopg directo a Postgres)
+- [x] `POST /conciliaciones`: concilia y guarda en una transacción; detecta el mes del archivo MP; 409 si el mes ya está (salvo `reemplazar=true`) o si un archivo ya se cargó en otro mes; 422 si el periodo no coincide
+- [x] Guardar los .xlsx originales en Supabase Storage (`app/storage.py`; si falla la subida, no se guarda nada)
+- [x] Probar la subida real a Storage contra el proyecto de Supabase (secret key `sb_secret_`: va solo en el header `apikey`)
+- [x] `GET /conciliaciones`, `GET /conciliaciones/{id}`, `GET /conciliaciones/{id}/excepciones`, `GET /conciliaciones/{id}/excepciones.xlsx`
+- [x] `PATCH /conciliaciones/{id}` (estado) y `PATCH /excepciones/{id}` (`estado_reclamo`, `nota`)
+- [x] Scripts `crear_sucursal` y `cargar_historico` (oct y nov 2026 cargan en ~11 s cada uno, con los números esperados)
+- [x] Crear la sucursal y cargar oct/nov 2026 en Supabase (números OK, 4 archivos en Storage)
+- [x] Tests de base y API (`tests/test_db.py`, necesitan `TEST_DATABASE_URL`)
+
+## Etapa 4 — Frontend (React + Vite + TypeScript)
+- [ ] Crear proyecto en `frontend/` (ver `frontend/README.md`)
+- [ ] Replicar `docs/diseno/tablero.html` como componentes (bloques 1–7 de `docs/diseno/README.md`)
+- [ ] Carga de archivos con progreso y errores legibles (formato inválido, mes ya cargado)
+- [ ] Gráficos (barras apiladas por mes, barras por negocio). Librería sugerida: Recharts
+- [ ] Vista de excepciones del mes: filtro por tipo/negocio, cambio de estado de reclamo, notas
+- [ ] Formato es-AR en todos los números
+
+## Etapa 5 — Alertas automáticas
+- [ ] Implementar las reglas de `docs/modelo-datos.md` como funciones puras con tests
+- [ ] Generarlas al guardar cada conciliación
+
+## Etapa 6 — Login y sucursales
+- [ ] Supabase Auth (email + contraseña o magic link)
+- [ ] Roles `admin` / `carga` / `consulta`; probar que una sucursal no ve datos de otra (test de RLS)
+- [ ] Pantalla de administración de usuarios de la sucursal (admin)
+
+## Etapa 7 — Puesta en producción
+- [ ] Pasar el proyecto de Supabase (`sp_conciliaciones`, región sa-east-1) a plan Pro: el gratuito se pausa tras 1 semana sin uso
+- [ ] Deploy backend (Render, Railway o Fly) y frontend (Vercel o Netlify)
+- [ ] Dominio, HTTPS, backups de Supabase, monitoreo de errores
+- [ ] Instructivo de uso para las usuarias (adaptar el Doc existente)
+
+## Ideas para más adelante
+- Modelo de predicción de cobros fallidos (requiere exportar cobros rechazados/reintentos, que hoy los reportes no traen).
+- Proyección de cobranza mensual (requiere ≥ 24 meses de historia).

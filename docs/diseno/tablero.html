@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta - Tablero de conciliación MP vs BC</title>
+<!-- Maqueta estática con DATOS DE EJEMPLO (oct y nov basados en los reales). Referencia visual para el frontend. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F5F7}
+a{color:#2557D6}a:hover{color:#1A3F9E}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:14px}
+.t th,.t td{padding:12px 14px;border-bottom:1px solid #E3E6EB;text-align:left}
+.t thead th{font-size:12px;color:#5B6472;font-weight:600;background:#F8F9FB}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:none}
+</style>
+</head>
+<body>
+<div style="font-family:Inter,sans-serif;color:#12161C;background:#F4F5F7;min-height:100vh;box-sizing:border-box;padding:32px 24px">
+<div style="max-width:1280px;margin:0 auto;display:flex;flex-direction:column;gap:24px">
+
+<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px">
+<div style="display:flex;flex-direction:column;gap:6px">
+<span style="font-size:13px;font-weight:600;color:#2557D6;letter-spacing:0.04em">SPORT CLUB · COBRANZA</span>
+<h1 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:36px;font-weight:600">Conciliación Mercado Pago vs Reporte BC</h1>
+<span style="font-size:14px;color:#5B6472">Mes seleccionado: noviembre 2026 · Datos de ejemplo (oct y nov basados en los reales)</span>
+</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+<button type="button" style="height:44px;padding:0 18px;border-radius:8px;border:1px solid #C4C9D1;background:#FFFFFF;font:inherit;font-size:14px;font-weight:500;color:#12161C">Noviembre 2026 ▾</button>
+<button type="button" style="height:44px;padding:0 18px;border-radius:8px;border:none;background:#2557D6;font:inherit;font-size:14px;font-weight:600;color:#FFFFFF">Descargar excepciones (.xlsx)</button>
+</div>
+</div>
+
+<div style="background:#FFFFFF;border:1px solid #E3E6EB;border-radius:12px;padding:24px;display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0;font-size:18px;font-weight:600">Cargar un mes nuevo</h2><span style="font-size:13px;color:#5B6472">El programa concilia y guarda solo el resumen y las excepciones</span></div>
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:stretch">
+<div style="flex:1 1 240px;border:1.5px dashed #AEB6C2;border-radius:10px;padding:16px;display:flex;gap:12px;align-items:center;background:#FAFBFC"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2557D6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg><div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:14px;font-weight:600">PROCESADOR MP COMISION CADENA 0</span><span style="font-size:12px;color:#5B6472">Arrastrá el .xlsx de Mercado Pago</span></div></div>
+<div style="flex:1 1 240px;border:1.5px dashed #AEB6C2;border-radius:10px;padding:16px;display:flex;gap:12px;align-items:center;background:#FAFBFC"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2557D6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg><div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:14px;font-weight:600">REPORTE BC</span><span style="font-size:12px;color:#5B6472">Arrastrá el .xlsx del sistema de Sport Club</span></div></div>
+<button type="button" style="flex:0 0 auto;min-height:44px;padding:0 28px;border-radius:8px;border:none;background:#12161C;font:inherit;font-size:14px;font-weight:600;color:#FFFFFF">Conciliar diciembre</button>
+</div>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px">
+<div style="background:#FFFFFF;border:1px solid #E3E6EB;border-radius:12px;padding:24px;display:flex;flex-direction:column;gap:6px"><span style="font-size:13px;color:#5B6472">Cobros conciliados</span><span style="font-family:'Space Grotesk',sans-serif;font-size:32px;font-weight:600;color:#12161C">99,9 %</span><span style="font-size:13px;color:#5B6472">14.448 de 14.461 cobros de MP</span></div>
+<div style="background:#FFFFFF;border:1px solid #E3E6EB;border-radius:12px;padding:24px;display:flex;flex-direction:column;gap:6px"><span style="font-size:13px;color:#5B6472">Monto conciliado</span><span style="font-family:'Space Grotesk',sans-serif;font-size:32px;font-weight:600;color:#12161C">$1.028,6 M</span><span style="font-size:13px;color:#5B6472">Monto recibido que coincide en MP y BC</span></div>
+<div style="background:#FFFFFF;border:1px solid #E3E6EB;border-radius:12px;padding:24px;display:flex;flex-direction:column;gap:6px"><span style="font-size:13px;color:#5B6472">Faltan en Reporte BC</span><span style="font-family:'Space Grotesk',sans-serif;font-size:32px;font-weight:600;color:#B35400">13 · $765.800</span><span style="font-size:13px;color:#5B6472">Todos de SportClub Banco Nación</span></div>
+<div style="background:#FFFFFF;border:1px solid #E3E6EB;border-radius:12px;padding:24px;display:flex;flex-direction:column;gap:6px"><span style="font-size:13px;color:#5B6472">Exceso de comisión de cadena</span><span style="font-family:'Space Grotesk',sans-serif;font-size:32px;font-weight:600;color:#1D3F9E">$328.090</span><span style="font-size:13px;color:#5B6472">33 cobros con comisión mayor al precio</span></div>
+</div>
+
+<div style="display:flex;flex-wrap:wrap;gap:16px">
+<div style="background:#FFFFFF;border:1px solid #E3E6EB;border-radius:12px;padding:24px;flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0;font-size:18px;font-weight:600">Monto con problemas por mes, 2026</h2>
+<div style="display:flex;gap:16px;font-size:13px;color:#5B6472"><span style="display:flex;gap:6px;align-items:center"><span style="width:12px;height:12px;border-radius:3px;background:#2557D6"></span>Exceso de comisión</span><span style="display:flex;gap:6px;align-items:center"><span style="width:12px;height:12px;border-radius:3px;background:#E07A1F"></span>Cobros faltantes</span></div></div>
+<svg viewBox="0 0 880 300" width="100%" role="img" aria-label="Monto con problemas por mes, en miles de pesos: exceso de comisión de cadena y cobros faltantes">
+<line x1="56" x2="872" y1="264.0" y2="264.0" stroke="#E3E6EB" stroke-width="1"/>
+<text x="46" y="268.0" text-anchor="end" font-size="12" fill="#5B6472">0</text>
+<line x1="56" x2="872" y1="202.0" y2="202.0" stroke="#E3E6EB" stroke-width="1"/>
+<text x="46" y="206.0" text-anchor="end" font-size="12" fill="#5B6472">300k</text>
+<line x1="56" x2="872" y1="140.0" y2="140.0" stroke="#E3E6EB" stroke-width="1"/>
+<text x="46" y="144.0" text-anchor="end" font-size="12" fill="#5B6472">600k</text>
+<line x1="56" x2="872" y1="78.0" y2="78.0" stroke="#E3E6EB" stroke-width="1"/>
+<text x="46" y="82.0" text-anchor="end" font-size="12" fill="#5B6472">900k</text>
+<line x1="56" x2="872" y1="16.0" y2="16.0" stroke="#E3E6EB" stroke-width="1"/>
+<text x="46" y="20.0" text-anchor="end" font-size="12" fill="#5B6472">1,2 M</text>
+<rect x="69.7" y="199.4" width="40" height="64.6" fill="#2557D6"/>
+<text x="89.7" y="288" text-anchor="middle" font-size="12" fill="#5B6472" font-weight="400">Ene</text>
+<rect x="137.0" y="198.2" width="40" height="65.8" fill="#2557D6"/>
+<rect x="137.0" y="174.5" width="40" height="21.7" fill="#E07A1F"/>
+<text x="157.0" y="288" text-anchor="middle" font-size="12" fill="#5B6472" font-weight="400">Feb</text>
+<rect x="204.3" y="196.8" width="40" height="67.2" fill="#2557D6"/>
+<rect x="204.3" y="184.0" width="40" height="10.8" fill="#E07A1F"/>
+<text x="224.3" y="288" text-anchor="middle" font-size="12" fill="#5B6472" font-weight="400">Mar</text>
+<rect x="271.7" y="195.5" width="40" height="68.5" fill="#2557D6"/>
+<text x="291.7" y="288" text-anchor="middle" font-size="12" fill="#5B6472" font-weight="400">Abr</text>
+<rect x="339.0" y="194.8" width="40" height="69.2" fill="#2557D6"/>
+<rect x="339.0" y="149.4" width="40" height="43.4" fill="#E07A1F"/>
+<text x="359.0" y="141.4" text-anchor="middle" font-size="12" font-weight="600" fill="#12161C">$545k</text>
+<text x="359.0" y="288" text-anchor="middle" font-size="12" fill="#5B6472" font-weight="400">May</text>
+<rect x="406.3" y="191.1" width="40" height="72.9" fill="#2557D6"/>
+<text x="426.3" y="288" text-anchor="middle" font-size="12" fill="#5B6472" font-weight="400">Jun</text>
+<rect x="473.7" y="189.3" width="40" height="74.7" fill="#2557D6"/>
+<text x="493.7" y="288" text-anchor="middle" font-size="12" fill="#5B6472" font-weight="400">Jul</text>
+<rect x="541.0" y="190.3" width="40" height="73.7" fill="#2557D6"/>
+<rect x="541.0" y="177.4" width="40" height="10.8" fill="#E07A1F"/>
+<text x="561.0" y="288" text-anchor="middle" font-size="12" fill="#5B6472" font-weight="400">Ago</text>
+<rect x="608.3" y="189.6" width="40" height="74.4" fill="#2557D6"/>
+<text x="628.3" y="288" text-anchor="middle" font-size="12" fill="#5B6472" font-weight="400">Sep</text>
+<rect x="675.7" y="188.8" width="40" height="75.2" fill="#2557D6"/>
+<text x="695.7" y="288" text-anchor="middle" font-size="12" fill="#5B6472" font-weight="400">Oct</text>
+<rect x="743.0" y="196.2" width="40" height="67.8" fill="#2557D6"/>
+<rect x="743.0" y="35.9" width="40" height="158.3" fill="#E07A1F"/>
+<text x="763.0" y="27.9" text-anchor="middle" font-size="12" font-weight="600" fill="#12161C">$1,09 M</text>
+<text x="763.0" y="288" text-anchor="middle" font-size="12" fill="#12161C" font-weight="600">Nov</text>
+<rect x="810.3" y="224" width="40" height="40" fill="none" stroke="#C4C9D1" stroke-dasharray="4 3" rx="3"/>
+<text x="830.3" y="288" text-anchor="middle" font-size="12" fill="#5B6472" font-weight="400">Dic</text>
+</svg>
+<p style="margin:0;font-size:13px;color:#5B6472">El exceso de comisión es estable todos los meses; los faltantes aparecen de golpe, como en noviembre.</p>
+</div>
+<div style="background:#FFFFFF;border:1px solid #E3E6EB;border-radius:12px;padding:24px;flex:1 1 320px;display:flex;flex-direction:column;gap:18px">
+<h2 style="margin:0;font-size:18px;font-weight:600">Exceso de comisión por negocio · nov</h2>
+<div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:14px"><span>Chango Más Talleres <span style="color:#5B6472">· 26 cobros</span></span><span style="font-weight:600">$256.980</span></div><div style="height:10px;background:#EEF0F3;border-radius:5px"><div style="width:100.0%;height:10px;background:#2557D6;border-radius:5px"></div></div></div>
+<div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:14px"><span>Villanueva <span style="color:#5B6472">· 4 cobros</span></span><span style="font-weight:600">$43.540</span></div><div style="height:10px;background:#EEF0F3;border-radius:5px"><div style="width:16.9%;height:10px;background:#2557D6;border-radius:5px"></div></div></div>
+<div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:14px"><span>Platense <span style="color:#5B6472">· 2 cobros</span></span><span style="font-weight:600">$17.670</span></div><div style="height:10px;background:#EEF0F3;border-radius:5px"><div style="width:6.9%;height:10px;background:#2557D6;border-radius:5px"></div></div></div>
+<div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:14px"><span>Pacheco <span style="color:#5B6472">· 1 cobro</span></span><span style="font-weight:600">$9.900</span></div><div style="height:10px;background:#EEF0F3;border-radius:5px"><div style="width:3.9%;height:10px;background:#2557D6;border-radius:5px"></div></div></div>
+
+</div>
+</div>
+
+<div style="background:#FFFFFF;border:1px solid #E3E6EB;border-radius:12px;padding:24px;display:flex;flex-direction:column;gap:14px;border-color:#F2C9A0;background:#FFF9F3">
+<h2 style="margin:0;font-size:18px;font-weight:600">Alertas automáticas</h2>
+<div style="display:flex;gap:12px;align-items:flex-start"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#B35400" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2L12 3z"/><path d="M12 10v5M12 18h.01"/></svg><p style="margin:0;font-size:14px;line-height:1.5"><strong>SportClub Banco Nación:</strong> 13 cobros de MP no aparecen en el Reporte BC. En los últimos 12 meses este negocio no había tenido faltantes.</p></div>
+<div style="display:flex;gap:12px;align-items:flex-start"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#B35400" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2L12 3z"/><path d="M12 10v5M12 18h.01"/></svg><p style="margin:0;font-size:14px;line-height:1.5"><strong>Chango Más Talleres:</strong> 11 meses seguidos con comisión de cadena mayor al precio en el plan de empleados. Concentra el 78 % del exceso del mes.</p></div>
+<div style="display:flex;gap:12px;align-items:flex-start"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#B35400" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2L12 3z"/><path d="M12 10v5M12 18h.01"/></svg><p style="margin:0;font-size:14px;line-height:1.5"><strong>Cobros de MP:</strong> 14.461 en noviembre, 10 % por encima del promedio de los últimos 6 meses.</p></div>
+</div>
+
+<div style="background:#FFFFFF;border:1px solid #E3E6EB;border-radius:12px;padding:24px;display:flex;flex-direction:column;gap:14px">
+<h2 style="margin:0;font-size:18px;font-weight:600">Histórico de conciliaciones</h2>
+<div style="overflow-x:auto">
+<table class="t">
+<thead><tr><th scope="col" style="width:12%">Mes</th><th scope="col" style="width:12%;text-align:right">Cobros MP</th><th scope="col" style="width:12%;text-align:right">Conciliados</th><th scope="col" style="width:17%;text-align:right">Faltan en BC</th><th scope="col" style="width:12%;text-align:right">Faltan en MP</th><th scope="col" style="width:20%;text-align:right">Alertas comisión</th><th scope="col" style="width:15%">Estado</th></tr></thead>
+<tbody>
+<tr><th scope="row" style="font-weight:600">Nov 2026</th><td style="text-align:right">14.461</td><td style="text-align:right">14.448</td><td style="text-align:right">13 · $765.800</td><td style="text-align:right">0</td><td style="text-align:right">33 · $328.090</td><td><span style="display:inline-block;padding:3px 10px;border-radius:999px;background:#FDEBD8;color:#8A4300;font-size:12px;font-weight:600">Revisar</span></td></tr>
+<tr><th scope="row" style="font-weight:600">Oct 2026</th><td style="text-align:right">13.588</td><td style="text-align:right">13.588</td><td style="text-align:right">0</td><td style="text-align:right">0</td><td style="text-align:right">39 · $363.910</td><td><span style="display:inline-block;padding:3px 10px;border-radius:999px;background:#E6F4EA;color:#1E6B34;font-size:12px;font-weight:600">Conciliado</span></td></tr>
+<tr><th scope="row" style="font-weight:600">Sep 2026</th><td style="text-align:right">13.390</td><td style="text-align:right">13.390</td><td style="text-align:right">0</td><td style="text-align:right">0</td><td style="text-align:right">39 · $360.200</td><td><span style="display:inline-block;padding:3px 10px;border-radius:999px;background:#E6F4EA;color:#1E6B34;font-size:12px;font-weight:600">Conciliado</span></td></tr>
+<tr><th scope="row" style="font-weight:600">Ago 2026</th><td style="text-align:right">13.105</td><td style="text-align:right">13.104</td><td style="text-align:right">1 · $52.500</td><td style="text-align:right">0</td><td style="text-align:right">40 · $356.800</td><td><span style="display:inline-block;padding:3px 10px;border-radius:999px;background:#E4ECFB;color:#1D3F9E;font-size:12px;font-weight:600">Reclamado</span></td></tr>
+<tr><th scope="row" style="font-weight:600">Jul 2026</th><td style="text-align:right">12.610</td><td style="text-align:right">12.610</td><td style="text-align:right">0</td><td style="text-align:right">0</td><td style="text-align:right">41 · $361.300</td><td><span style="display:inline-block;padding:3px 10px;border-radius:999px;background:#E6F4EA;color:#1E6B34;font-size:12px;font-weight:600">Conciliado</span></td></tr>
+<tr><th scope="row" style="font-weight:600">Jun 2026</th><td style="text-align:right">12.880</td><td style="text-align:right">12.880</td><td style="text-align:right">0</td><td style="text-align:right">0</td><td style="text-align:right">40 · $352.700</td><td><span style="display:inline-block;padding:3px 10px;border-radius:999px;background:#E6F4EA;color:#1E6B34;font-size:12px;font-weight:600">Conciliado</span></td></tr>
+</tbody>
+</table>
+</div>
+</div>
+
+</div>
+</div>
+</body>
+</html>
