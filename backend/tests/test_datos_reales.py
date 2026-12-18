@@ -56,3 +56,35 @@ def test_octubre_2026():
     assert r.faltan_en_mp == 0
     assert r.alertas_comision == 39
     assert r.exceso_comision == pytest.approx(363910)
+
+
+def _mes_alertas(periodo, r):
+    """MesAlertas a partir del resultado del motor (mismo contenido que el repositorio lee de la base)."""
+    from datetime import date
+    from app.alertas import MesAlertas
+    from app.conciliacion.sedes import faltantes_por_sede
+    exc = [{"tipo": x["tipo"], "negocio_vendedor": x.get("Negocio vendedor"), "negocio": x.get("Negocio"),
+            "precio_final": x.get("Precio Final")} for x in r.excepciones]
+    comision = {n["negocio"]: (n["alerta_comision_cantidad"], n["alerta_comision_monto"])
+                for n in r.por_negocio if n["alerta_comision_cantidad"] > 0}
+    return MesAlertas(date(*periodo, 1), r.totales_mp.cantidad, faltantes_por_sede(exc), comision)
+
+
+def test_alertas_noviembre_2026():
+    from app.alertas import generar_alertas
+    oct_ = _mes_alertas((2026, 10), conciliar_archivos(
+        buscar("OCT/PROCESADOR MP COMISION CADENA 0 10-2026.xlsx", "PROCESADOR MP COMISION CADENA 0 10-2026.xlsx"),
+        buscar("OCT/REPORTE BC 10-26.xlsx", "REPORTE BC 10-26.xlsx", "OCT/REPORTE BC 10-2026.xlsx")))
+    nov = _mes_alertas((2026, 11), conciliar_archivos(
+        buscar("PROCESADOR MP COMISION CADENA 0 11-2026.xlsx"), buscar("REPORTE BC 11-2026.xlsx")))
+    assert generar_alertas(oct_, []) == []
+    alertas = generar_alertas(nov, [oct_])
+    assert [(a.regla, a.negocio) for a in alertas] == [
+        ("faltantes_sede_nueva", "SportClub Banco Nación"),
+        ("comision_persistente", "SportClub Chango Más Talleres"),
+        ("comision_persistente", "SportClub Villanueva"),
+        ("comision_persistente", "SportClub Platense"),
+        ("comision_persistente", "SportClub Pacheco"),
+    ]
+    assert alertas[0].datos == {"cantidad": 13, "monto": 765800.0, "meses_previos": 1}
+    assert "Concentra el 78 % del exceso del mes." in alertas[1].mensaje

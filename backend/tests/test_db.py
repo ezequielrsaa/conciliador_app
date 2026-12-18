@@ -1,8 +1,9 @@
 """Tests de la capa de datos y de la API con base real (Postgres común + stubs de Supabase).
 
 Necesitan TEST_DATABASE_URL apuntando a una base VACÍA y descartable (se borra todo):
-    docker run -d --name pg-test -e POSTGRES_PASSWORD=test -p 5433:5432 postgres:16
-    set TEST_DATABASE_URL=postgresql://postgres:test@localhost:5433/postgres
+    docker run -d --rm --name pg-test -e POSTGRES_PASSWORD=test -p 5544:5432 postgres:16
+    set TEST_DATABASE_URL=postgresql://postgres:test@127.0.0.1:5544/postgres
+(5544 y no 5433: en la máquina de desarrollo el 5433 lo usa un PostgreSQL instalado en Windows.)
 ¡Nunca apuntarla a la base de Supabase de producción! Sin la variable, se saltean.
 """
 import os
@@ -42,11 +43,15 @@ def repo(base):
     return Repositorio(base)
 
 
-def reportes(mes="11", extra_mp=0):
-    """MP con 1 OK, 1 diferencia, 1 falta en BC; BC con 1 falta en MP y 1 alerta de comisión."""
+def reportes(mes="11", extra_mp=0, limpio=False):
+    """MP con 1 OK, 1 diferencia, 1 falta en BC; BC con 1 falta en MP y 1 alerta de comisión.
+    limpio=True: solo el cobro OK (sin faltantes ni alerta de comisión)."""
     f = lambda b, **k: {**fila(b, **k), "Fecha de Aprobación": f"05/{mes}/2026", "Negocio vendedor": "Sede A"}
-    mp = [f("a"), f("b", monto=90.0), f("c")] + [f(f"x{i}") for i in range(extra_mp)]
-    bc = [f("a"), f("b"), f("z"), f("k", precio=15.0, cadena=8850.0)] + [f(f"x{i}") for i in range(extra_mp)]
+    extra = [f(f"x{i}") for i in range(extra_mp)]
+    if limpio:
+        return ("mp.xlsx", xlsx([f("a")] + extra)), ("bc.xlsx", xlsx([f("a")] + extra))
+    mp = [f("a"), f("b", monto=90.0), f("c")] + extra
+    bc = [f("a"), f("b"), f("z"), f("k", precio=15.0, cadena=8850.0)] + extra
     return ("mp.xlsx", xlsx(mp)), ("bc.xlsx", xlsx(bc))
 
 
@@ -78,6 +83,46 @@ def test_listado_con_montos_y_detalle_con_alertas(repo):
     assert float(fila_listado["falta_en_mp_monto"]) == 100
     detalle = repo.obtener_conciliacion(suc, str(c["id"]))
     assert detalle["alertas"] == []
+
+
+def _reglas(repo, suc, periodo):
+    c = next(x for x in repo.listar_conciliaciones(suc) if f"{x['periodo']:%Y-%m}" == periodo)
+    return [a["regla"] for a in repo.obtener_conciliacion(suc, str(c["id"]))["alertas"]]
+
+
+def test_alertas_al_guardar_y_recalculo_de_meses_posteriores(repo):
+    suc = repo.crear_sucursal("Test")
+    nov_mp, nov_bc = reportes("11")
+    cargar_conciliacion(repo, StorageNulo(), suc, nov_mp, nov_bc)
+    assert _reglas(repo, suc, "2026-11") == []                      # sin historia: nada
+
+    # Octubre "limpio" cargado DESPUÉS: noviembre se recalcula y la sede pasa a tener faltantes nuevos.
+    oct_mp, oct_bc = reportes("10", extra_mp=1, limpio=True)
+    cargar_conciliacion(repo, StorageNulo(), suc, oct_mp, oct_bc)
+    assert _reglas(repo, suc, "2026-10") == []
+    assert _reglas(repo, suc, "2026-11") == ["faltantes_sede_nueva"]
+    c = next(x for x in repo.listar_conciliaciones(suc) if f"{x['periodo']:%Y-%m}" == "2026-11")
+    [a] = repo.obtener_conciliacion(suc, str(c["id"]))["alertas"]
+    assert a["negocio"] == "Sede A" and a["datos"]["cantidad"] == 1
+    assert a["mensaje"].startswith("1 cobro de MP no aparece en el Reporte BC ($100).")
+
+    # Reemplazar octubre con problemas: en nov ya no es sede nueva y aparece comisión persistente.
+    oct_mp, oct_bc = reportes("10", extra_mp=2)
+    cargar_conciliacion(repo, StorageNulo(), suc, oct_mp, oct_bc, reemplazar=True)
+    assert _reglas(repo, suc, "2026-11") == ["comision_persistente"]
+
+    # El script recalcula todo y da lo mismo.
+    assert {f"{p:%Y-%m}": n for p, n in repo.recalcular_alertas(suc).items()} == {"2026-10": 0, "2026-11": 1}
+    assert _reglas(repo, suc, "2026-11") == ["comision_persistente"]
+
+
+def test_alertas_aisladas_por_sucursal(repo):
+    a, b = repo.crear_sucursal("A"), repo.crear_sucursal("B")
+    oct_mp, oct_bc = reportes("10", extra_mp=1, limpio=True)
+    cargar_conciliacion(repo, StorageNulo(), b, oct_mp, oct_bc)     # la historia es de B, no de A
+    nov_mp, nov_bc = reportes("11")
+    cargar_conciliacion(repo, StorageNulo(), a, nov_mp, nov_bc)
+    assert _reglas(repo, a, "2026-11") == []
 
 
 def test_mes_repetido_y_reemplazo(repo):

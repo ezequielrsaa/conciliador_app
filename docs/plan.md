@@ -36,10 +36,13 @@ Tildar cada tarea al terminarla y anotar decisiones nuevas en `CLAUDE.md`.
 - [ ] Vista de excepciones del mes: filtro por tipo/negocio, cambio de estado de reclamo, notas
 - [x] Formato es-AR en todos los números (`src/lib/formato.ts`)
 
-## Etapa 5 — Alertas automáticas
+## Etapa 5 — Alertas automáticas ✅
 - [x] Regla de sede de los faltantes (`negocio_vendedor` → `negocio`) en `app/conciliacion/sedes.py`, con tests (`test_sedes.py`). Misma regla en `frontend/src/lib/sedes.ts`
-- [ ] Implementar las reglas de `docs/modelo-datos.md` como funciones puras con tests
-- [ ] Generarlas al guardar cada conciliación
+- [x] Implementar las reglas de `docs/modelo-datos.md` como funciones puras con tests (`app/alertas.py`, `tests/test_alertas.py`)
+- [x] Generarlas al guardar cada conciliación (misma transacción; recalcula también los meses posteriores)
+- [x] Script `recalcular_alertas` para el histórico
+- [x] Correr `recalcular_alertas` en Supabase: oct 0 alertas, nov 5 (Banco Nación + comisión persistente de 4 negocios)
+- [x] Tests de base de alertas (`tests/test_db.py`, Postgres en Docker): 10 pasan
 
 ## Etapa 6 — Login y sucursales
 - [ ] Supabase Auth (email + contraseña o magic link)

@@ -35,19 +35,21 @@ Al terminar una tarea: tildala en `docs/plan.md` y anotá acá cualquier decisi�
 | Gráficos | Recharts para barras apiladas por mes; barras por negocio con CSS | Como la maqueta; sin otra dependencia |
 | Montos de faltantes en el tablero | **Precio final** (desde `excepciones`); monto conciliado en **monto recibido** (desde `resumen_negocio`) | Así los informa la maqueta aprobada (nov: $765.800; en recibido serían $719.125,89) |
 | Por qué negocio se muestra cada cosa | **Faltantes** (Falta en BC / Falta en archivo MP) → por `negocio_vendedor` (la sede que vendió y cobró; si viene vacío, `negocio`), agrupando `excepciones`. **Exceso de comisión** → por `Negocio` (`resumen_negocio`). La alerta de etapa 5 "negocio con faltantes nuevos" también usa `negocio_vendedor` | La regla de sede está **en los dos lados**: `backend/app/conciliacion/sedes.py` (alertas, se graban al guardar) y `frontend/src/lib/sedes.ts` (solo interfaz). **Si cambia, cambiarla en ambos** (y sus tests). El motor y `resumen_negocio` siguen agrupando por `Negocio` (no se tocan). En nov, por `Negocio` los 13 faltantes caen en 2 negocios; por `negocio_vendedor` son todos de Banco Nación |
+| Alertas automáticas | Reglas puras en `app/alertas.py`; se recalculan al guardar un mes **para ese mes y los posteriores**, en la misma transacción, leyendo solo la base. Comisión persistente con N = 2 meses; reglas con promedio piden 3 meses previos | Un mes reemplazado o cargado fuera de orden no deja alertas viejas en los meses siguientes. Mismo camino sirve para recalcular el histórico sin Excel |
 
 ## Estructura
 ```
 backend/
   app/conciliacion/engine.py   motor (funciones puras, sin DB) ← validado con datos reales
+  app/alertas.py              reglas de alertas automáticas (funciones puras; umbrales en constantes)
   app/conciliacion/sedes.py    regla de sede de los faltantes (negocio_vendedor → negocio). Misma regla en frontend/src/lib/sedes.ts
   app/db/repositorio.py        TODA la SQL (psycopg). Filtra siempre por sucursal_id
   app/servicios.py             casos de uso (cargar_conciliacion) usados por API y scripts
   app/storage.py               subida de originales a Supabase Storage (StorageNulo en dev/tests)
   app/config.py                variables de entorno (lee ../.env)
   app/main.py                  API FastAPI
-  scripts/                     conciliar_cli, aplicar_migraciones, crear_sucursal, cargar_historico
-  tests/                       test_engine, test_sedes, test_api (sin base), test_db (TEST_DATABASE_URL), test_datos_reales (CONCILIADOR_DATOS)
+  scripts/                     conciliar_cli, aplicar_migraciones, crear_sucursal, cargar_historico, recalcular_alertas
+  tests/                       test_engine, test_sedes, test_alertas, test_api (sin base), test_db (TEST_DATABASE_URL), test_datos_reales (CONCILIADOR_DATOS)
 db/migrations/                 001_init.sql (tablas + RLS), 002_storage_bucket.sql
 db/test_stubs.sql              imita auth/storage de Supabase para testear en Postgres común
 docs/plan.md                   etapas y checklist
@@ -82,6 +84,7 @@ cd ../frontend && npm install && npm run dev          # tablero en http://localh
 python -m scripts.aplicar_migraciones [--ver]
 python -m scripts.crear_sucursal "Nombre"
 python -m scripts.cargar_historico [--reemplazar] [--mes AAAA-MM MP.xlsx BC.xlsx]
+python -m scripts.recalcular_alertas [--desde AAAA-MM]    # regenera alertas desde la base (escribe solo en `alertas`)
 python -m scripts.conciliar_cli "<PROCESADOR MP>.xlsx" "<REPORTE BC>.xlsx" --excel excepciones.xlsx
 ```
 
@@ -104,11 +107,13 @@ Etapas 1, 2 y 3 terminadas. Supabase en la nube conectado: proyecto `sp_concilia
 sa-east-1, conexión por Session pooler), con tablas, una sucursal y el histórico de oct y nov 2026 cargado
 (datos y Excel originales en Storage). Etapa 4 en curso: tablero (bloques 1–7) hecho con datos reales;
 falta probar la carga de un mes desde el navegador y la vista de excepciones.
+Etapa 5 terminada: alertas generadas al guardar y recalculadas en Supabase (nov 2026: 5 alertas).
 
 Lecciones de la puesta en marcha:
 - La conexión directa `db.<ref>.supabase.co` es solo IPv6 y no resuelve en redes IPv4: usar siempre el Session pooler.
 - En `DATABASE_URL` va la contraseña de la BASE (no la de la cuenta), sin corchetes y solo con letras y números.
 - `SUPABASE_SERVICE_ROLE_KEY` = secret key `sb_secret_...`. Si falta, `cargar_historico` avisa y no sube los Excel.
+- Tests de base: Postgres descartable en Docker en el puerto **5544** (el 5433 lo usa un PostgreSQL de Windows).
 
 ## Preguntas abiertas
 - ¿Las otras sucursales reciben su propio Reporte BC o todas sacan el mismo reporte general? (El de nov trae varios negocios mezclados.) Define si una "sucursal" del sistema equivale a un "Negocio" del reporte.

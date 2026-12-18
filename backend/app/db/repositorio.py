@@ -12,8 +12,11 @@ from typing import Callable, Iterator
 
 import psycopg
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 
+from app import alertas as al
 from app.conciliacion import engine as e
+from app.conciliacion.sedes import faltantes_por_sede
 
 ESTADOS_CONCILIACION = ("Revisar", "Reclamado", "Conciliado")
 ESTADOS_RECLAMO = ("Pendiente", "Reclamado", "Resuelto", "Descartado")
@@ -169,9 +172,78 @@ class Repositorio:
                     filas_exc,
                 )
 
+            # Alertas del mes guardado y de los posteriores (dependen de este mes como historia).
+            self._recalcular_alertas(con, sucursal_id, periodo)
+
             if antes_de_confirmar:
                 antes_de_confirmar(conc_id)
             return conc_id
+
+    # --- alertas (reglas en app/alertas.py) --------------------------------
+    def recalcular_alertas(self, sucursal_id: str, desde: date | None = None) -> dict[date, int]:
+        """Regenera las alertas de los meses >= `desde` (todos si es None). Devuelve {periodo: cantidad}."""
+        with self._conexion() as con:
+            return self._recalcular_alertas(con, sucursal_id, desde)
+
+    def _recalcular_alertas(self, con: psycopg.Connection, sucursal_id: str,
+                            desde: date | None) -> dict[date, int]:
+        # Historia necesaria: hasta 12 meses antes del primer mes a recalcular.
+        historia_desde = None
+        if desde:
+            historia_desde = date(desde.year - 1, desde.month, 1)
+        meses = self._meses_para_alertas(con, sucursal_id, historia_desde)
+        resultado: dict[date, int] = {}
+        for conc_id, mes in meses:
+            if desde and mes.periodo < desde:
+                continue
+            anteriores = [m for _, m in meses if m.periodo < mes.periodo]
+            nuevas = al.generar_alertas(mes, anteriores)
+            con.execute("delete from alertas where sucursal_id = %s and conciliacion_id = %s",
+                        (sucursal_id, conc_id))
+            for a in nuevas:  # clock_timestamp(): creado_en creciente = orden de las reglas
+                con.execute(
+                    "insert into alertas (conciliacion_id, sucursal_id, regla, negocio, mensaje, datos, creado_en) "
+                    "values (%s, %s, %s, %s, %s, %s, clock_timestamp())",
+                    (conc_id, sucursal_id, a.regla, a.negocio, a.mensaje, Jsonb(a.datos)),
+                )
+            resultado[mes.periodo] = len(nuevas)
+        return resultado
+
+    def _meses_para_alertas(self, con: psycopg.Connection, sucursal_id: str,
+                            desde: date | None) -> list[tuple[str, al.MesAlertas]]:
+        """Meses de la sucursal (>= desde), en orden, con lo que necesitan las reglas. Lee solo la base."""
+        concs = con.execute(
+            "select id, periodo, mp_cantidad from conciliaciones "
+            "where sucursal_id = %s and (%s::date is null or periodo >= %s::date) order by periodo",
+            (sucursal_id, desde, desde),
+        ).fetchall()
+        if not concs:
+            return []
+        ids = [c["id"] for c in concs]
+        faltantes: dict = {i: [] for i in ids}
+        for x in con.execute(
+            "select conciliacion_id, tipo, negocio_vendedor, negocio, precio_final from excepciones "
+            "where sucursal_id = %s and conciliacion_id = any(%s) and tipo = %s",
+            (sucursal_id, ids, e.FALTA_EN_BC),
+        ).fetchall():
+            faltantes[x["conciliacion_id"]].append(x)
+        comision: dict = {i: {} for i in ids}
+        for n in con.execute(
+            "select conciliacion_id, negocio, alerta_comision_cantidad, alerta_comision_monto "
+            "from resumen_negocio where sucursal_id = %s and conciliacion_id = any(%s) "
+            "and alerta_comision_cantidad > 0",
+            (sucursal_id, ids),
+        ).fetchall():
+            comision[n["conciliacion_id"]][n["negocio"]] = (
+                int(n["alerta_comision_cantidad"]), float(n["alerta_comision_monto"]))
+        return [
+            (str(c["id"]), al.MesAlertas(
+                periodo=c["periodo"], mp_cantidad=int(c["mp_cantidad"]),
+                faltantes_por_sede=faltantes_por_sede(faltantes[c["id"]]),
+                comision_por_negocio=comision[c["id"]],
+            ))
+            for c in concs
+        ]
 
     def listar_conciliaciones(self, sucursal_id: str) -> list[dict]:
         with self._conexion() as con:

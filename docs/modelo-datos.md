@@ -21,10 +21,19 @@ PostgreSQL en Supabase (decisión: relacional, no Mongo — ver CLAUDE.md). Borr
 | `excepciones` | Caso a revisar | `unique(conciliacion_id, tipo, id_boleta)` | Tipo, IDs, DNI, negocio, importes, diferencias, `estado_reclamo` (Pendiente / Reclamado / Resuelto / Descartado), `nota` |
 | `alertas` | Anomalía detectada | `id` | `regla`, `negocio`, `mensaje` legible, `datos` jsonb |
 
-## Reglas de alertas (etapa 5, a implementar)
-Comparan el mes contra el histórico de la misma sucursal:
-- **Negocio con faltantes nuevos**: una sede (`negocio_vendedor` de las excepciones "Falta en BC"; si viene vacío, `negocio`) con faltantes en el mes que no tuvo faltantes en los 12 meses anteriores (ej. Banco Nación en nov 2026). **No** usar `resumen_negocio.falta_en_bc_cantidad`: agrupa por `Negocio` (ver decisión en `CLAUDE.md`). Agrupar con `app/conciliacion/sedes.py` (`faltantes_por_sede`).
-- **Faltantes fuera de rango**: monto faltante > promedio + 2 desvíos de los meses anteriores.
-- **Comisión persistente**: negocio con alertas de comisión N meses seguidos (ej. Chango Más Talleres).
-- **Volumen atípico**: cantidad de cobros MP ±10 % vs promedio de los últimos 6 meses.
-Con pocos meses de historia, las reglas que necesitan promedio no se disparan (mínimo 3 meses).
+## Reglas de alertas (etapa 5)
+Implementadas en `backend/app/alertas.py` (funciones puras, tests en `tests/test_alertas.py`). Se generan al guardar
+cada conciliación, en la misma transacción, para el mes guardado **y los posteriores** (que lo usan como historia).
+Comparan el mes contra los meses **estrictamente anteriores** de la misma sucursal, leyendo solo la base.
+`python -m scripts.recalcular_alertas` las regenera para el histórico.
+
+| `regla` | Agrupa por | Se dispara si | Historia mínima |
+|---|---|---|---|
+| `faltantes_sede_nueva` | sede (`negocio_vendedor` de las excepciones "Falta en BC"; si viene vacío, `negocio`), con `app/conciliacion/sedes.py`. **No** `resumen_negocio` (agrupa por `Negocio`) | la sede tiene faltantes este mes y ninguno en los 12 meses calendario anteriores | 1 mes previo |
+| `faltantes_fuera_de_rango` | sucursal | monto "Falta en BC" (precio final) > promedio + 2 desvíos (poblacional) de los 12 meses anteriores | 3 meses previos **y** al menos uno con faltantes (si no, ya avisa `faltantes_sede_nueva`) |
+| `comision_persistente` | `Negocio` (`resumen_negocio.alerta_comision_cantidad > 0`) | exceso de comisión **2** o más meses calendario seguidos, incluido el actual (un mes sin cargar corta la racha) | 1 mes previo |
+| `volumen_atipico` | sucursal | cobros MP se apartan ≥ 10 % del promedio de los 6 meses anteriores | 3 meses previos |
+
+Umbrales en constantes al principio de `app/alertas.py`. `negocio` es null en las reglas por sucursal; el
+frontend les pone un título ("Cobros de MP", "Faltantes del mes"). `datos` (jsonb) guarda los números de cada regla.
+Orden en pantalla = orden de las reglas (`creado_en = clock_timestamp()` al insertar).

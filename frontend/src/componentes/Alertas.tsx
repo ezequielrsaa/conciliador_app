@@ -11,6 +11,12 @@ function IconoAdvertencia() {
   )
 }
 
+/** Título en negrita para alertas que no son de un negocio (reglas en backend/app/alertas.py). */
+const TITULO_POR_REGLA: Record<string, string> = {
+  volumen_atipico: 'Cobros de MP',
+  faltantes_fuera_de_rango: 'Faltantes del mes',
+}
+
 export function Alertas({ alertas }: { alertas: Alerta[] | null }) {
   return (
     <section className="tarjeta alertas">
@@ -20,15 +26,18 @@ export function Alertas({ alertas }: { alertas: Alerta[] | null }) {
       ) : alertas.length === 0 ? (
         <p className="vacio">No hay alertas automáticas para este mes.</p>
       ) : (
-        alertas.map((a) => (
-          <div className="alerta" key={a.id}>
-            <IconoAdvertencia />
-            <p>
-              {a.negocio && <strong>{a.negocio}: </strong>}
-              {a.mensaje}
-            </p>
-          </div>
-        ))
+        alertas.map((a) => {
+          const titulo = a.negocio ?? TITULO_POR_REGLA[a.regla]
+          return (
+            <div className="alerta" key={a.id}>
+              <IconoAdvertencia />
+              <p>
+                {titulo && <strong>{titulo}: </strong>}
+                {a.mensaje}
+              </p>
+            </div>
+          )
+        })
       )}
     </section>
   )
