@@ -54,10 +54,11 @@ db/migrations/                 001_init.sql (tablas + RLS), 002_storage_bucket.s
 db/test_stubs.sql              imita auth/storage de Supabase para testear en Postgres común
 docs/plan.md                   etapas y checklist
 docs/supabase.md               cómo conectar el proyecto a Supabase en la nube
+docs/conciliacion-arca.md      diseño de la 2ª conciliación (MP vs facturas de ARCA), etapa 8, sin construir
 docs/logica-conciliacion.md    reglas, formato de archivos, resultados reales y hallazgos
 docs/modelo-datos.md           tablas, principios y reglas de alertas
 docs/diseno/                   maqueta aprobada: tablero.html, capturas tablero.png y tablero-celular.png, tokens y bloques
-frontend/                      React + Vite + TS: src/api (cliente), src/componentes (bloques 1–7), src/lib/formato.ts (es-AR)
+frontend/                      React + Vite + TS: src/api (cliente), src/componentes (bloques 1–8), src/lib/formato.ts (es-AR)
 ```
 
 ## API (etapa 3)
@@ -103,10 +104,10 @@ python -m scripts.conciliar_cli "<PROCESADOR MP>.xlsx" "<REPORTE BC>.xlsx" --exc
 - Columnas de los reportes se referencian por **nombre**, nunca por letra.
 
 ## Estado actual
-Etapas 1, 2 y 3 terminadas. Supabase en la nube conectado: proyecto `sp_conciliaciones` (plan gratuito, región
+Etapas 1 a 5 terminadas. Supabase en la nube conectado: proyecto `sp_conciliaciones` (plan gratuito, región
 sa-east-1, conexión por Session pooler), con tablas, una sucursal y el histórico de oct y nov 2026 cargado
-(datos y Excel originales en Storage). Etapa 4 en curso: tablero (bloques 1–7) hecho con datos reales;
-falta probar la carga de un mes desde el navegador y la vista de excepciones.
+(datos y Excel originales en Storage). Etapa 4 terminada: tablero (bloques 1–7), vista de excepciones (bloque 8, no estaba en la maqueta)
+y carga de meses desde el navegador, con datos reales.
 Etapa 5 terminada: alertas generadas al guardar y recalculadas en Supabase (nov 2026: 5 alertas).
 
 Lecciones de la puesta en marcha:
@@ -119,3 +120,4 @@ Lecciones de la puesta en marcha:
 - ¿Las otras sucursales reciben su propio Reporte BC o todas sacan el mismo reporte general? (El de nov trae varios negocios mezclados.) Define si una "sucursal" del sistema equivale a un "Negocio" del reporte.
 - Faltantes de Banco Nación en nov 2026: confirmar con Sport Club por qué no figuran en el Reporte BC.
 - Confirmar con Sport Club que `Negocio vendedor` es la sede responsable del cobro (base de cómo se muestran los faltantes).
+- Conciliación MP vs ARCA (etapa 8): 4 preguntas abiertas al final de `docs/conciliacion-arca.md`. No construir hasta resolverlas y tener archivos reales.

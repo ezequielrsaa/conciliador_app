@@ -1,14 +1,11 @@
 // Bloque 5: exceso de comisión por negocio del mes seleccionado (barras horizontales, sin librería).
 import type { ResumenNegocio } from '../api/tipos'
-import { MESES_CORTOS, partesPeriodo, pesos, plural } from '../lib/formato'
+import { MESES_CORTOS, partesPeriodo, pesos, plural, sinPrefijo } from '../lib/formato'
 
 interface Props {
   periodo: string
   porNegocio: ResumenNegocio[] | null
 }
-
-/** "SportClub Chango Más Talleres" → "Chango Más Talleres" (como en la maqueta). */
-const nombreCorto = (negocio: string) => negocio.replace(/^sport\s*club\s+/i, '').trim() || negocio
 
 export function ExcesoPorNegocio({ periodo, porNegocio }: Props) {
   const filas = (porNegocio ?? [])
@@ -29,7 +26,7 @@ export function ExcesoPorNegocio({ periodo, porNegocio }: Props) {
           <div className="barra-negocio" key={n.negocio}>
             <div className="barra-negocio-textos">
               <span title={n.negocio}>
-                {nombreCorto(n.negocio)}{' '}
+                {sinPrefijo(n.negocio)}{' '}
                 <span style={{ color: 'var(--texto-2)', whiteSpace: 'nowrap' }}>
                   · {plural(n.alerta_comision_cantidad, 'cobro', 'cobros')}
                 </span>

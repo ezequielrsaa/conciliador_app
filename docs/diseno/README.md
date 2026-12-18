@@ -24,6 +24,7 @@ El frontend debe respetar esta estructura y estilo. Los textos de la maqueta son
 | 5 | Exceso de comisión por negocio | Barras horizontales del mes seleccionado, ordenadas de mayor a menor, con cantidad de cobros | `resumen_negocio` |
 | 6 | Alertas automáticas | Panel naranja claro con ícono de advertencia y una frase por alerta | `alertas` |
 | 7 | Histórico de conciliaciones | Tabla: Mes, Cobros MP, Conciliados, Faltan en BC, Faltan en MP, Alertas comisión, Estado (chip). Más nuevo arriba | `conciliaciones` |
+| 8 | Excepciones del mes (**agregado, no está en la maqueta**) | Entre Alertas e Histórico. Estado del mes (selector), filtros (chips de tipo con cantidad, sede/negocio, estado de reclamo), tabla con estado de reclamo y nota editables por fila. Solo tokens de esta guía | `GET /conciliaciones/{id}/excepciones`, `PATCH /excepciones/{id}`, `PATCH /conciliaciones/{id}` |
 
 ## Estilo
 

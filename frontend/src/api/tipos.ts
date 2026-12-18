@@ -63,10 +63,17 @@ export interface Excepcion {
   tipo: TipoExcepcion
   id_boleta: string
   id_pago: string | null
+  dni: string | null
+  periodo_boleta: string | null
   negocio: string | null
   negocio_vendedor: string | null
+  plan: string | null
+  fecha_aprobacion: string | null
   precio_final: number | null
   monto_recibido: number | null
+  comision_cadena: number | null
+  dif_monto_recibido: number | null
+  exceso_comision: number | null
   estado_reclamo: EstadoReclamo
   nota: string | null
 }

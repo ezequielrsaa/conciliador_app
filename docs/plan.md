@@ -27,13 +27,13 @@ Tildar cada tarea al terminarla y anotar decisiones nuevas en `CLAUDE.md`.
 - [x] Crear la sucursal y cargar oct/nov 2026 en Supabase (números OK, 4 archivos en Storage)
 - [x] Tests de base y API (`tests/test_db.py`, necesitan `TEST_DATABASE_URL`)
 
-## Etapa 4 — Frontend (React + Vite + TypeScript)
+## Etapa 4 — Frontend (React + Vite + TypeScript) ✅
 - [x] Crear proyecto en `frontend/` (ver `frontend/README.md`)
 - [x] Replicar `docs/diseno/tablero.html` como componentes (bloques 1–7 de `docs/diseno/README.md`), con datos reales de oct/nov
 - [x] API para el tablero: `GET /conciliaciones` suma montos de faltantes (precio final) y monto conciliado (recibido); `GET /conciliaciones/{id}` trae `alertas`
-- [ ] Carga de archivos con progreso y errores legibles (formato inválido, mes ya cargado). Hecha en `CargarMes.tsx`; **falta probarla desde el navegador con un mes real** (dic 2026)
+- [x] Carga de archivos con progreso y errores legibles (formato inválido, mes ya cargado), en `CargarMes.tsx`. Probada desde el navegador por el desarrollador
 - [x] Gráficos (barras apiladas por mes con Recharts, barras por negocio con CSS)
-- [ ] Vista de excepciones del mes: filtro por tipo/negocio, cambio de estado de reclamo, notas
+- [x] Vista de excepciones del mes (bloque 8, `Excepciones.tsx`): filtros por tipo, sede/negocio y estado; estado de reclamo y notas por fila; estado del mes
 - [x] Formato es-AR en todos los números (`src/lib/formato.ts`)
 
 ## Etapa 5 — Alertas automáticas ✅
@@ -54,6 +54,16 @@ Tildar cada tarea al terminarla y anotar decisiones nuevas en `CLAUDE.md`.
 - [ ] Deploy backend (Render, Railway o Fly) y frontend (Vercel o Netlify)
 - [ ] Dominio, HTTPS, backups de Supabase, monitoreo de errores
 - [ ] Instructivo de uso para las usuarias (adaptar el Doc existente)
+
+## Etapa 8 — Conciliación MP vs ARCA (diseño listo, sin construir)
+Diseño completo en `docs/conciliacion-arca.md`.
+- [ ] Resolver las preguntas abiertas de `docs/conciliacion-arca.md` (qué CUIT factura, qué archivo de MP, importe, DNI)
+- [ ] Conseguir archivos reales de un mes (Mis Comprobantes hasta el día 5 del mes siguiente + MP) y validar el diseño
+- [ ] Migración `003`: `conciliaciones.tipo` (`mp_bc` / `mp_arca`), unicidad por tipo, estados y columnas de factura
+- [ ] Motor `app/conciliacion/arca.py` con tests sintéticos y de regresión (sin tocar `engine.py`)
+- [ ] API: campo `tipo` en `POST /conciliaciones` y filtro en `GET /conciliaciones`
+- [ ] Pantalla: selector "MP vs Reporte BC | MP vs ARCA" y tarjetas/excepciones por tipo
+- [ ] Aviso si el export de ARCA no cubre los primeros días del mes siguiente
 
 ## Ideas para más adelante
 - Modelo de predicción de cobros fallidos (requiere exportar cobros rechazados/reintentos, que hoy los reportes no traen).

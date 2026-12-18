@@ -71,3 +71,6 @@ export const mesSiguiente = (periodo: string | undefined) => {
 }
 
 export const plural = (n: number, uno: string, varios: string) => `${num(n)} ${n === 1 ? uno : varios}`
+
+/** "SportClub Chango Más Talleres" → "Chango Más Talleres" (como en la maqueta). Solo para mostrar. */
+export const sinPrefijo = (nombre: string) => nombre.replace(/^sport\s*club\s+/i, '').trim() || nombre

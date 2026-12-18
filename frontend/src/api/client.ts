@@ -1,5 +1,7 @@
 // Único punto de contacto con la API. En la etapa 6 el header X-Sucursal-Id se reemplaza por el JWT.
-import type { Conciliacion, DetalleConciliacion, EstadoConciliacion, Excepcion, TipoExcepcion } from './tipos'
+import type {
+  Conciliacion, DetalleConciliacion, EstadoConciliacion, EstadoReclamo, Excepcion, TipoExcepcion,
+} from './tipos'
 
 export const API_URL = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || 'http://localhost:8000'
 const SUCURSAL_ID = import.meta.env.VITE_SUCURSAL_ID as string | undefined
@@ -63,6 +65,14 @@ export const api = {
 
   listarExcepciones: (id: string, tipo?: TipoExcepcion) =>
     json<Excepcion[]>(`/conciliaciones/${id}/excepciones${tipo ? `?tipo=${encodeURIComponent(tipo)}` : ''}`),
+
+  /** Cambia estado de reclamo y/o nota. Una nota vacía ("") la borra. */
+  actualizarExcepcion: (id: string, cambio: { estado_reclamo?: EstadoReclamo; nota?: string }) =>
+    json<Excepcion>(`/excepciones/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cambio),
+    }),
 
   cambiarEstado: (id: string, estado: EstadoConciliacion) =>
     json<Conciliacion>(`/conciliaciones/${id}`, {

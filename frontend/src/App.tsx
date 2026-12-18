@@ -1,10 +1,11 @@
-// Tablero: bloques 1–7 de docs/diseno/README.md.
+// Tablero: bloques 1–7 de docs/diseno/README.md + bloque 8 (excepciones del mes).
 import { useCallback, useEffect, useState } from 'react'
 import { api, ErrorApi } from './api/client'
 import type { Conciliacion, DetalleConciliacion } from './api/tipos'
 import { Alertas } from './componentes/Alertas'
 import { CargarMes } from './componentes/CargarMes'
 import { Encabezado } from './componentes/Encabezado'
+import { Excepciones } from './componentes/Excepciones'
 import { ExcesoPorNegocio } from './componentes/ExcesoPorNegocio'
 import { GraficoMensual } from './componentes/GraficoMensual'
 import { Historico } from './componentes/Historico'
@@ -81,6 +82,8 @@ export default function App() {
               <ExcesoPorNegocio periodo={seleccionada.periodo} porNegocio={detalleVigente?.por_negocio ?? null} />
             </div>
             <Alertas alertas={detalleVigente?.alertas ?? null} />
+            {/* key: al cambiar de mes se remonta y los filtros vuelven a cero */}
+            <Excepciones key={seleccionada.id} conciliacion={seleccionada} onEstadoCambiado={() => cargarLista()} />
           </>
         )}
 

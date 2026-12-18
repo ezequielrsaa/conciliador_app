@@ -178,6 +178,48 @@ h2 { margin: 0; font-size: 18px; font-weight: 600; }
 
 .vacio { color: var(--texto-2); font-size: 14px; margin: 0; }
 
+/* Bloque 8: excepciones del mes (no está en la maqueta; usa solo tokens existentes) */
+.estado-mes { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.filtros { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.chips-tipo { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip-filtro {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--borde-boton);
+  background: #FFFFFF;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--texto);
+  cursor: pointer;
+}
+.chip-filtro span { color: var(--texto-2); margin-left: 4px; font-variant-numeric: tabular-nums; }
+.chip-filtro[aria-pressed='true'] { background: var(--azul); border-color: var(--azul); color: #FFFFFF; }
+.chip-filtro[aria-pressed='true'] span { color: #FFFFFF; }
+.chip-filtro:focus-visible, .enlace:focus-visible, .campo-nota:focus-visible { outline: 2px solid var(--azul); outline-offset: 2px; }
+.selector-chico { min-height: 36px; font-size: 13px; padding: 0 10px; }
+.enlace { all: unset; color: var(--azul); cursor: pointer; text-decoration: underline; }
+.texto-error { font-size: 13px; color: var(--naranja-texto); }
+.t-excepciones tbody tr { cursor: default; }
+.t-excepciones td { vertical-align: middle; }
+.t-excepciones th, .t-excepciones td { padding: 10px 12px; }
+.mono { font-variant-numeric: tabular-nums; }
+.celda-larga { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.nota { display: flex; flex-direction: column; gap: 2px; min-width: 160px; }
+.campo-nota {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--borde-boton);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--texto);
+}
+.guardado { font-size: 12px; color: var(--texto-2); }
+.guardado-ok { color: #1E6B34; }
+.guardado-error { color: var(--naranja-texto); }
+
 @media (max-width: 640px) {
   h1 { font-size: 28px; }
   .pagina { padding: 24px 16px; }
