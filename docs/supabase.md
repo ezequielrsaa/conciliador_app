@@ -41,9 +41,23 @@ En el panel de Supabase: Table Editor → `conciliaciones` (2 filas) y Storage �
 ```bash
 uvicorn app.main:app --reload
 ```
-Abrí http://localhost:8000/docs y probá `GET /conciliaciones` (usa `SUCURSAL_ID` del `.env`).
+`http://localhost:8000/health` tiene que responder `{"ok": true}`. El resto de la API pide iniciar sesión (paso 5).
+
+## 5. Activar el login (etapa 6)
+En este orden: con el código nuevo, sin usuario no se entra al tablero.
+
+1. En el panel de Supabase, Authentication → Sign In / Providers: desactivá el registro público (**Allow new users to sign up**).
+   Igual, quien se registre solo no ve nada: hace falta una fila en `usuarios`.
+2. `python -m scripts.aplicar_migraciones` (aplica `003_usuarios_auditoria.sql`).
+3. Primer admin, en la sucursal `SUCURSAL_ID` del `.env` (la contraseña se pide por teclado):
+   `python -m scripts.crear_usuario email@ejemplo.com "Nombre"`
+4. En `frontend/.env.local`: `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` (Project Settings → API Keys → **publishable key**).
+   Reiniciá `npm run dev`.
+
+Los demás usuarios se crean desde el tablero: **Usuarios** (solo admin).
 
 ## Notas técnicas
-- El backend se conecta directo a Postgres con el usuario de la base, que **saltea RLS**. Por eso todas las consultas de `app/db/repositorio.py` filtran por `sucursal_id`. RLS protege los accesos que en la etapa 6 haga el frontend con el usuario logueado.
+- El backend se conecta directo a Postgres con el usuario de la base, que **saltea RLS**. Por eso todas las consultas de `app/db/repositorio.py` filtran por `sucursal_id`. RLS protege la API REST de Supabase, a la que cualquier usuario logueado puede llamar: ve solo su sucursal y no puede escribir nada. Toda escritura pasa por el backend.
+- `SUCURSAL_ID` lo usan solo los scripts. La API toma la sucursal y el rol de la tabla `usuarios`, en cada pedido.
 - `prepare_threshold=None` en psycopg es necesario para el pooler de Supabase.
-- Los tests (`tests/test_db.py`) NO usan Supabase: necesitan un Postgres vacío y descartable en `TEST_DATABASE_URL` (por ejemplo `docker run -d -e POSTGRES_PASSWORD=test -p 5433:5432 postgres:16`). Las migraciones se prueban ahí con `db/test_stubs.sql`, que imita `auth` y `storage`.
+- Los tests (`tests/test_db.py`) NO usan Supabase: necesitan un Postgres vacío y descartable en `TEST_DATABASE_URL` (por ejemplo `docker run -d -e POSTGRES_PASSWORD=test -p 5544:5432 postgres:16`). Las migraciones se prueban ahí con `db/test_stubs.sql`, que imita `auth` y `storage`.

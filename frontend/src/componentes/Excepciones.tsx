@@ -2,9 +2,10 @@
 // más el estado del mes. Faltantes se agrupan por SEDE (negocio_vendedor → negocio); el resto, por negocio.
 import { useEffect, useMemo, useState } from 'react'
 import { api, ErrorApi } from '../api/client'
-import type { Conciliacion, EstadoConciliacion, EstadoReclamo, Excepcion, TipoExcepcion } from '../api/tipos'
-import { mesLargo, nombreMes, num, pesos, sinPrefijo } from '../lib/formato'
+import type { Auditoria, Conciliacion, EstadoConciliacion, EstadoReclamo, Excepcion, TipoExcepcion } from '../api/tipos'
+import { fechaHora, mesLargo, nombreMes, num, pesos, sinPrefijo } from '../lib/formato'
 import { sedeDe } from '../lib/sedes'
+import { Chip } from './Chip'
 
 const TIPOS: { tipo: TipoExcepcion; corto: string }[] = [
   { tipo: 'Falta en BC', corto: 'Faltan en BC' },
@@ -27,12 +28,17 @@ const importeDe = (e: Excepcion) =>
 
 const mensaje = (ex: unknown) => (ex instanceof ErrorApi ? ex.message : 'No se pudo guardar.')
 
+/** "Ana · 19/12/26, 14:30": último cambio, o null si no hubo. */
+const autoria = (a: Auditoria) =>
+  a.actualizado_en && [a.actualizado_por_nombre, fechaHora(a.actualizado_en)].filter(Boolean).join(' · ')
+
 interface Props {
   conciliacion: Conciliacion
+  puedeEditar: boolean
   onEstadoCambiado: () => void
 }
 
-export function Excepciones({ conciliacion: c, onEstadoCambiado }: Props) {
+export function Excepciones({ conciliacion: c, puedeEditar, onEstadoCambiado }: Props) {
   const [filas, setFilas] = useState<Excepcion[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [tipo, setTipo] = useState<TipoExcepcion | null>(null)
@@ -77,7 +83,14 @@ export function Excepciones({ conciliacion: c, onEstadoCambiado }: Props) {
     <section className="tarjeta" aria-labelledby="titulo-excepciones">
       <div className="tarjeta-titulo">
         <h2 id="titulo-excepciones">Excepciones de {mesLargo(c.periodo)}</h2>
-        <EstadoDelMes conciliacion={c} onCambiado={onEstadoCambiado} />
+        {puedeEditar ? (
+          <EstadoDelMes conciliacion={c} onCambiado={onEstadoCambiado} />
+        ) : (
+          <div className="estado-mes">
+            <Chip estado={c.estado} />
+            {autoria(c) && <span className="secundario">{autoria(c)}</span>}
+          </div>
+        )}
       </div>
 
       {error ? (
@@ -145,7 +158,7 @@ export function Excepciones({ conciliacion: c, onEstadoCambiado }: Props) {
                 </thead>
                 <tbody>
                   {visibles.map((e) => (
-                    <Fila key={e.id} excepcion={e} onActualizada={reemplazar} />
+                    <Fila key={e.id} excepcion={e} puedeEditar={puedeEditar} onActualizada={reemplazar} />
                   ))}
                 </tbody>
               </table>
@@ -196,7 +209,11 @@ function EstadoDelMes({ conciliacion: c, onCambiado }: { conciliacion: Conciliac
           {s}
         </button>
       ))}
-      {guardando && <span className="secundario">Guardando…</span>}
+      {guardando ? (
+        <span className="secundario">Guardando…</span>
+      ) : (
+        autoria(c) && <span className="secundario" title="Último cambio de estado">{autoria(c)}</span>
+      )}
       {error && <span className="texto-error">{error}</span>}
     </div>
   )
@@ -204,7 +221,11 @@ function EstadoDelMes({ conciliacion: c, onCambiado }: { conciliacion: Conciliac
 
 type Guardado = 'nada' | 'guardando' | 'ok' | 'error'
 
-function Fila({ excepcion: e, onActualizada }: { excepcion: Excepcion; onActualizada: (x: Excepcion) => void }) {
+function Fila({ excepcion: e, puedeEditar, onActualizada }: {
+  excepcion: Excepcion
+  puedeEditar: boolean
+  onActualizada: (x: Excepcion) => void
+}) {
   const [nota, setNota] = useState(e.nota ?? '')
   const [estadoGuardado, setEstadoGuardado] = useState<Guardado>('nada')
   const [error, setError] = useState<string | null>(null)
@@ -246,25 +267,34 @@ function Fila({ excepcion: e, onActualizada }: { excepcion: Excepcion; onActuali
         {dif !== null && <div className="secundario">dif. recibido {pesos(dif)}</div>}
       </td>
       <td>
-        <select className="selector selector-chico" value={e.estado_reclamo}
-          aria-label={`Estado de reclamo de la boleta ${e.id_boleta}`}
-          onChange={(ev) => guardar({ estado_reclamo: ev.target.value as EstadoReclamo })}>
-          {ESTADOS_RECLAMO.map((s) => <option key={s} value={s}>{s}</option>)}
-        </select>
+        {puedeEditar ? (
+          <select className="selector selector-chico" value={e.estado_reclamo}
+            aria-label={`Estado de reclamo de la boleta ${e.id_boleta}`}
+            onChange={(ev) => guardar({ estado_reclamo: ev.target.value as EstadoReclamo })}>
+            {ESTADOS_RECLAMO.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+        ) : (
+          e.estado_reclamo
+        )}
       </td>
       <td>
         <div className="nota">
-          <input
-            type="text"
-            className="campo-nota"
-            value={nota}
-            placeholder="Agregá una nota"
-            maxLength={500}
-            aria-label={`Nota de la boleta ${e.id_boleta}`}
-            onChange={(ev) => { setNota(ev.target.value); setEstadoGuardado('nada') }}
-            onBlur={guardarNota}
-            onKeyDown={(ev) => { if (ev.key === 'Enter') ev.currentTarget.blur() }}
-          />
+          {puedeEditar ? (
+            <input
+              type="text"
+              className="campo-nota"
+              value={nota}
+              placeholder="Agregá una nota"
+              maxLength={500}
+              aria-label={`Nota de la boleta ${e.id_boleta}`}
+              onChange={(ev) => { setNota(ev.target.value); setEstadoGuardado('nada') }}
+              onBlur={guardarNota}
+              onKeyDown={(ev) => { if (ev.key === 'Enter') ev.currentTarget.blur() }}
+            />
+          ) : (
+            <span className="nota-texto">{e.nota || '—'}</span>
+          )}
+          {autoria(e) && <span className="guardado" title="Último cambio">{autoria(e)}</span>}
           {estadoGuardado !== 'nada' && (
             <span className={`guardado guardado-${estadoGuardado}`} aria-live="polite" title={error ?? undefined}>
               {estadoGuardado === 'guardando' ? 'Guardando…' : estadoGuardado === 'ok' ? 'Guardado' : 'No se guardó'}

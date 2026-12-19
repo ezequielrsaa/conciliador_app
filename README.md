@@ -16,3 +16,10 @@ pip install -r requirements.txt
 python -m pytest -q
 uvicorn app.main:app --reload
 ```
+
+'''
+para usar base local con docker 
+docker run -d --name conciliador-dev -e POSTGRES_PASSWORD=test -p 5545:5432 postgres:16
+
+DATABASE_URL=postgresql://postgres:test@127.0.0.1:5545/postgres
+''' 

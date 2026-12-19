@@ -1,9 +1,10 @@
 // Tablero: bloques 1–7 de docs/diseno/README.md + bloque 8 (excepciones del mes).
 import { useCallback, useEffect, useState } from 'react'
 import { api, ErrorApi } from './api/client'
-import type { Conciliacion, DetalleConciliacion } from './api/tipos'
+import type { Conciliacion, DetalleConciliacion, Usuario } from './api/tipos'
 import { Alertas } from './componentes/Alertas'
 import { CargarMes } from './componentes/CargarMes'
+import { Cuenta } from './componentes/Cuenta'
 import { Encabezado } from './componentes/Encabezado'
 import { Excepciones } from './componentes/Excepciones'
 import { ExcesoPorNegocio } from './componentes/ExcesoPorNegocio'
@@ -14,7 +15,13 @@ import { mesSiguiente } from './lib/formato'
 
 const mensaje = (ex: unknown) => (ex instanceof ErrorApi ? ex.message : 'Ocurrió un error inesperado.')
 
-export default function App() {
+interface Props {
+  usuario: Usuario
+  onUsuarioCambiado: () => void
+}
+
+export default function App({ usuario, onUsuarioCambiado }: Props) {
+  const puedeEditar = usuario.rol !== 'consulta' // solo para mostrar: los permisos los controla la API
   const [conciliaciones, setConciliaciones] = useState<Conciliacion[] | null>(null)
   const [seleccionadaId, setSeleccionadaId] = useState<string | null>(null)
   const [detalle, setDetalle] = useState<DetalleConciliacion | null>(null)
@@ -57,6 +64,7 @@ export default function App() {
   return (
     <div className="pagina">
       <main className="contenedor">
+        <Cuenta usuario={usuario} onUsuarioCambiado={onUsuarioCambiado} />
         <Encabezado conciliaciones={lista} seleccionada={seleccionada} onSeleccionar={setSeleccionadaId} />
 
         {error && (
@@ -70,7 +78,9 @@ export default function App() {
           </div>
         )}
 
-        <CargarMes mesSiguiente={mesSiguiente(lista[0]?.periodo)} onCargado={(c) => cargarLista(c.id)} />
+        {puedeEditar && (
+          <CargarMes mesSiguiente={mesSiguiente(lista[0]?.periodo)} onCargado={(c) => cargarLista(c.id)} />
+        )}
 
         {conciliaciones === null && !error && <p className="vacio">Cargando conciliaciones…</p>}
 
@@ -83,7 +93,8 @@ export default function App() {
             </div>
             <Alertas alertas={detalleVigente?.alertas ?? null} />
             {/* key: al cambiar de mes se remonta y los filtros vuelven a cero */}
-            <Excepciones key={seleccionada.id} conciliacion={seleccionada} onEstadoCambiado={() => cargarLista()} />
+            <Excepciones key={seleccionada.id} conciliacion={seleccionada} puedeEditar={puedeEditar}
+              onEstadoCambiado={() => cargarLista()} />
           </>
         )}
 

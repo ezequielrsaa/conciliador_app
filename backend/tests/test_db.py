@@ -6,18 +6,22 @@ Necesitan TEST_DATABASE_URL apuntando a una base VACÍA y descartable (se borra 
 (5544 y no 5433: en la máquina de desarrollo el 5433 lo usa un PostgreSQL instalado en Windows.)
 ¡Nunca apuntarla a la base de Supabase de producción! Sin la variable, se saltean.
 """
+import io
 import os
 from pathlib import Path
 
+import pandas as pd
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
 from app.db import ArchivoRepetido, MesYaCargado, Repositorio
-from app.main import app, get_repo, get_storage
+from app.main import app, get_repo, get_storage, get_usuarios_auth, get_verificador
 from app.servicios import PeriodoInvalido, cargar_conciliacion
 from app.storage import StorageNulo
+from app.usuarios_auth import UsuariosAuthFalso
 from scripts.aplicar_migraciones import aplicar
+from tests.sesion import sesion, verificador
 from tests.test_api import xlsx
 from tests.test_engine import fila
 
@@ -39,7 +43,7 @@ def base():
 @pytest.fixture
 def repo(base):
     with psycopg.connect(base, autocommit=True) as con:
-        con.execute("truncate sucursales, conciliaciones, resumen_negocio, excepciones, alertas cascade")
+        con.execute("truncate sucursales, conciliaciones, resumen_negocio, excepciones, alertas, auth.users cascade")
     return Repositorio(base)
 
 
@@ -174,31 +178,222 @@ def test_sucursales_aisladas(repo):
     assert repo.listar_excepciones(b, str(c["id"])) == []
 
 
-def test_api_completa(repo):
-    suc = repo.crear_sucursal("API")
+PASSWORD = "provisoria-1"
+
+
+@pytest.fixture
+def api(repo):
+    """API con base real, Supabase Auth simulado y sin Storage."""
+    auth = UsuariosAuthFalso()
     app.dependency_overrides[get_repo] = lambda: repo
     app.dependency_overrides[get_storage] = lambda: StorageNulo()
-    try:
-        cli = TestClient(app, headers={"X-Sucursal-Id": suc})
-        (n_mp, mp), (n_bc, bc) = reportes()
-        files = {"archivo_mp": (n_mp, mp), "archivo_bc": (n_bc, bc)}
-        r = cli.post("/conciliaciones", files=files)
-        assert r.status_code == 201, r.text
-        cid = r.json()["id"]
-        assert cli.post("/conciliaciones", files=files).status_code == 409
-        assert cli.post("/conciliaciones", files=files, data={"reemplazar": "true"}).status_code == 201
-        lista = cli.get("/conciliaciones").json()
-        assert len(lista) == 1
-        cid = lista[0]["id"]
-        assert cli.get(f"/conciliaciones/{cid}").json()["cant_falta_en_bc"] == 1
-        exc = cli.get(f"/conciliaciones/{cid}/excepciones", params={"tipo": "Falta en BC"}).json()
-        assert len(exc) == 1
-        r = cli.patch(f"/excepciones/{exc[0]['id']}", json={"estado_reclamo": "Reclamado", "nota": "Mail a Romina"})
-        assert r.json()["estado_reclamo"] == "Reclamado" and r.json()["nota"] == "Mail a Romina"
-        assert cli.patch(f"/conciliaciones/{cid}", json={"estado": "Reclamado"}).json()["estado"] == "Reclamado"
-        assert cli.patch(f"/conciliaciones/{cid}", json={"estado": "Otro"}).status_code == 422
-        x = cli.get(f"/conciliaciones/{cid}/excepciones.xlsx")
-        assert x.status_code == 200 and x.content[:2] == b"PK"
-        assert cli.get(f"/conciliaciones/{cid}", headers={"X-Sucursal-Id": repo.crear_sucursal("Otra")}).status_code == 404
-    finally:
-        app.dependency_overrides.clear()
+    app.dependency_overrides[get_verificador] = verificador
+    app.dependency_overrides[get_usuarios_auth] = lambda: auth
+    yield auth
+    app.dependency_overrides.clear()
+
+
+def _con_auth_users(uid, email):
+    with psycopg.connect(URL, autocommit=True) as con:
+        con.execute("insert into auth.users (id, email) values (%s, %s)", (uid, email))
+    return uid
+
+
+def crear_cuenta(auth, email):
+    """Supabase crea la fila de auth.users al crear la cuenta; acá se agrega a mano."""
+    return _con_auth_users(auth.crear(email, PASSWORD), email)
+
+
+def ingresar(repo, auth, suc, rol, email=None) -> TestClient:
+    email = email or f"{rol}-{suc[:8]}@test.com"
+    uid = crear_cuenta(auth, email)
+    repo.crear_usuario(uid, suc, email, f"Nombre {rol}", rol)
+    cli = TestClient(app, headers=sesion(uid))
+    cli.uid = uid
+    return cli
+
+
+def archivos(mes="11"):
+    mp, bc = reportes(mes)
+    return {"archivo_mp": mp, "archivo_bc": bc}
+
+
+def test_api_completa(repo, api):
+    suc = repo.crear_sucursal("API")
+    cli = ingresar(repo, api, suc, "carga")
+    files = archivos()
+    r = cli.post("/conciliaciones", files=files)
+    assert r.status_code == 201, r.text
+    assert r.json()["cargado_por"] == cli.uid
+    assert cli.post("/conciliaciones", files=files).status_code == 409
+    assert cli.post("/conciliaciones", files=files, data={"reemplazar": "true"}).status_code == 201
+    lista = cli.get("/conciliaciones").json()
+    assert len(lista) == 1 and lista[0]["actualizado_en"] is None
+    cid = lista[0]["id"]
+    assert cli.get(f"/conciliaciones/{cid}").json()["cant_falta_en_bc"] == 1
+    exc = cli.get(f"/conciliaciones/{cid}/excepciones", params={"tipo": "Falta en BC"}).json()
+    assert len(exc) == 1
+    r = cli.patch(f"/excepciones/{exc[0]['id']}", json={"estado_reclamo": "Reclamado", "nota": "Mail a Romina"})
+    assert r.json()["estado_reclamo"] == "Reclamado" and r.json()["nota"] == "Mail a Romina"
+    assert cli.patch(f"/excepciones/{exc[0]['id']}", json={}).status_code == 422
+    assert cli.patch(f"/conciliaciones/{cid}", json={"estado": "Reclamado"}).json()["estado"] == "Reclamado"
+    assert cli.patch(f"/conciliaciones/{cid}", json={"estado": "Otro"}).status_code == 422
+    x = cli.get(f"/conciliaciones/{cid}/excepciones.xlsx")
+    assert x.status_code == 200 and x.content[:2] == b"PK"
+    columnas = set(pd.read_excel(io.BytesIO(x.content)).columns)
+    assert "id_boleta" in columnas and not any(c.startswith("actualizado") for c in columnas)
+
+
+def test_auditoria(repo, api):
+    suc = repo.crear_sucursal("Test")
+    carga, admin = ingresar(repo, api, suc, "carga"), ingresar(repo, api, suc, "admin")
+    cid = carga.post("/conciliaciones", files=archivos()).json()["id"]
+    ids = [x["id"] for x in carga.get(f"/conciliaciones/{cid}/excepciones").json()]
+
+    r = carga.patch(f"/excepciones/{ids[0]}", json={"nota": "x"}).json()
+    assert (r["actualizado_por"], r["actualizado_por_nombre"]) == (carga.uid, "Nombre carga") and r["actualizado_en"]
+    admin.patch(f"/excepciones/{ids[0]}", json={"estado_reclamo": "Resuelto"})       # queda el último
+    filas = {x["id"]: x for x in carga.get(f"/conciliaciones/{cid}/excepciones").json()}
+    assert filas[ids[0]]["actualizado_por_nombre"] == "Nombre admin" and filas[ids[0]]["nota"] == "x"
+    assert filas[ids[1]]["actualizado_por"] is None and filas[ids[1]]["actualizado_en"] is None
+
+    r = admin.patch(f"/conciliaciones/{cid}", json={"estado": "Conciliado"}).json()
+    assert r["actualizado_por_nombre"] == "Nombre admin"
+    for c in (admin.get("/conciliaciones").json()[0], admin.get(f"/conciliaciones/{cid}").json()):
+        assert c["actualizado_por"] == admin.uid and c["actualizado_por_nombre"] == "Nombre admin"
+
+
+def test_permisos_por_rol(repo, api):
+    suc = repo.crear_sucursal("Test")
+    clis = {rol: ingresar(repo, api, suc, rol) for rol in ("consulta", "carga", "admin")}
+    cid = clis["carga"].post("/conciliaciones", files=archivos()).json()["id"]
+    eid = clis["carga"].get(f"/conciliaciones/{cid}/excepciones").json()[0]["id"]
+    otro = ingresar(repo, api, suc, "consulta", "otro@test.com").uid
+
+    ver, editar, administrar = {"consulta", "carga", "admin"}, {"carga", "admin"}, {"admin"}
+    matriz = [
+        (ver, "GET", "/yo", {}),
+        (ver, "GET", "/conciliaciones", {}),
+        (ver, "GET", f"/conciliaciones/{cid}", {}),
+        (ver, "GET", f"/conciliaciones/{cid}/excepciones", {}),
+        (ver, "GET", f"/conciliaciones/{cid}/excepciones.xlsx", {}),
+        (editar, "POST", "/conciliaciones/preview", {"files": archivos()}),
+        (editar, "POST", "/conciliaciones/preview/excepciones.xlsx", {"files": archivos()}),
+        (editar, "POST", "/conciliaciones", {"files": archivos("10"), "data": {"reemplazar": "true"}}),
+        (editar, "PATCH", f"/conciliaciones/{cid}", {"json": {"estado": "Reclamado"}}),
+        (editar, "PATCH", f"/excepciones/{eid}", {"json": {"nota": "x"}}),
+        (administrar, "GET", "/usuarios", {}),
+        (administrar, "PATCH", f"/usuarios/{otro}", {"json": {"activo": False}}),
+        (administrar, "POST", f"/usuarios/{otro}/password", {"json": {"password": "nueva-1234"}}),
+    ]
+    for permitidos, metodo, ruta, kw in matriz:
+        for rol, cli in clis.items():
+            r = cli.request(metodo, ruta, **kw)
+            assert (r.status_code < 300) if rol in permitidos else (r.status_code == 403), (rol, metodo, ruta, r.text)
+    alta = {"email": "n@test.com", "nombre": "N", "rol": "admin", "password": PASSWORD}
+    for rol in ("consulta", "carga"):
+        assert clis[rol].post("/usuarios", json=alta).status_code == 403
+
+
+def test_una_sucursal_no_ve_ni_toca_la_otra(repo, api):
+    a, b = (ingresar(repo, api, repo.crear_sucursal(n), "admin") for n in "AB")
+    cid = a.post("/conciliaciones", files=archivos()).json()["id"]
+    eid = a.get(f"/conciliaciones/{cid}/excepciones").json()[0]["id"]
+    assert b.get("/conciliaciones").json() == []
+    assert b.get(f"/conciliaciones/{cid}").status_code == 404
+    assert b.get(f"/conciliaciones/{cid}/excepciones").json() == []
+    assert b.get(f"/conciliaciones/{cid}/excepciones.xlsx").status_code == 404
+    assert b.patch(f"/conciliaciones/{cid}", json={"estado": "Conciliado"}).status_code == 404
+    assert b.patch(f"/excepciones/{eid}", json={"nota": "x"}).status_code == 404
+    assert [u["id"] for u in b.get("/usuarios").json()] == [b.uid]
+    assert b.patch(f"/usuarios/{a.uid}", json={"activo": False}).status_code == 404
+    assert b.post(f"/usuarios/{a.uid}/password", json={"password": "robada-123"}).status_code == 404
+    assert api.cuentas[a.uid][1] == PASSWORD
+    assert a.get(f"/conciliaciones/{cid}").json()["estado"] == "Revisar"
+
+
+def test_baja_y_cuenta_sin_perfil(repo, api):
+    suc = repo.crear_sucursal("Test")
+    admin, carga = ingresar(repo, api, suc, "admin"), ingresar(repo, api, suc, "carga")
+    assert carga.get("/conciliaciones").status_code == 200
+    assert admin.patch(f"/usuarios/{carga.uid}", json={"activo": False}).json()["activo"] is False
+    assert carga.get("/conciliaciones").status_code == 403          # con el mismo token
+    admin.patch(f"/usuarios/{carga.uid}", json={"activo": True, "rol": "consulta"})
+    assert carga.get("/yo").json()["rol"] == "consulta"
+    # Alguien que se registró por su cuenta en Supabase no tiene fila en `usuarios`
+    ajeno = TestClient(app, headers=sesion(crear_cuenta(api, "ajeno@test.com")))
+    assert ajeno.get("/yo").status_code == 403
+
+
+def test_alta_de_usuarios(repo, api, monkeypatch):
+    suc = repo.crear_sucursal("Test")
+    admin = ingresar(repo, api, suc, "admin")
+    # En Supabase la cuenta y auth.users son lo mismo
+    monkeypatch.setattr(api, "crear", lambda email, _p, crear=api.crear: _con_auth_users(crear(email, _p), email))
+    alta = {"email": " Nueva@Test.com ", "nombre": "Nueva", "rol": "carga", "password": PASSWORD}
+    r = admin.post("/usuarios", json=alta)
+    assert r.status_code == 201, r.text
+    assert r.json()["email"] == "nueva@test.com" and "password" not in r.json()
+    nueva = TestClient(app, headers=sesion(r.json()["id"]))
+    yo = nueva.get("/yo").json()
+    assert (yo["rol"], yo["sucursal"], yo["sucursal_id"]) == ("carga", "Test", suc)
+    assert admin.post("/usuarios", json=alta).status_code == 409
+    assert admin.post("/usuarios", json={**alta, "email": "x@test.com", "password": "corta"}).status_code == 422
+    assert admin.post("/usuarios", json={**alta, "email": "x@test.com", "rol": "jefa"}).status_code == 422
+    assert admin.post(f"/usuarios/{r.json()['id']}/password", json={"password": "otra-12345"}).status_code == 204
+    assert api.cuentas[r.json()["id"]][1] == "otra-12345"
+
+
+def test_ultimo_admin(repo, api):
+    suc = repo.crear_sucursal("Test")
+    admin = ingresar(repo, api, suc, "admin")
+    for cambio in ({"activo": False}, {"rol": "consulta"}):
+        assert admin.patch(f"/usuarios/{admin.uid}", json=cambio).status_code == 409
+    assert admin.get("/yo").json()["rol"] == "admin"                # no quedó a medias
+    otro = ingresar(repo, api, suc, "admin", "otro@test.com")
+    assert admin.patch(f"/usuarios/{otro.uid}", json={"activo": False}).status_code == 200
+    assert admin.patch(f"/usuarios/{admin.uid}", json={"rol": "carga"}).status_code == 409   # el inactivo no cuenta
+
+
+# --- RLS: lo que vería alguien que entra directo a la API REST de Supabase con su sesión --------------
+TABLAS = ("sucursales", "usuarios", "conciliaciones", "resumen_negocio", "excepciones")
+
+
+def _como(con, uid, rol="authenticated"):
+    con.execute(f"set local role {rol}")
+    con.execute("select set_config('request.jwt.claim.sub', %s, true)", (uid or "",))
+
+
+def test_rls(repo, api):
+    a, b = (ingresar(repo, api, repo.crear_sucursal(n), "admin") for n in "AB")
+    for cli in (a, b):
+        assert cli.post("/conciliaciones", files=archivos()).status_code == 201
+    suc_a = a.get("/yo").json()["sucursal_id"]
+
+    def leer(uid, tabla, rol="authenticated"):
+        col = "id" if tabla == "sucursales" else "sucursal_id"
+        with psycopg.connect(URL) as con:
+            _como(con, uid, rol)
+            return {str(f[0]) for f in con.execute(f"select {col} from {tabla}")}
+
+    for tabla in TABLAS:
+        assert leer(a.uid, tabla) == {suc_a}, tabla
+        assert leer(None, tabla) == set(), tabla
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            leer(None, tabla, "anon")
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        with psycopg.connect(URL) as con:
+            _como(con, a.uid)
+            con.execute("select * from schema_migrations")
+
+    for sql in ("update conciliaciones set exceso_comision = 0", "update excepciones set nota = 'x'",
+                "update usuarios set rol = 'admin'", "delete from conciliaciones",
+                "insert into sucursales (nombre) values ('x')", "truncate alertas"):
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), psycopg.connect(URL) as con:
+            _como(con, a.uid)
+            con.execute(sql)
+
+    with psycopg.connect(URL, autocommit=True) as con:
+        con.execute("update usuarios set activo = false where id = %s", (a.uid,))
+    for tabla in TABLAS:
+        assert leer(a.uid, tabla) == set(), tabla

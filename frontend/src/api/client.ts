@@ -1,10 +1,11 @@
-// Único punto de contacto con la API. En la etapa 6 el header X-Sucursal-Id se reemplaza por el JWT.
+// Único punto de contacto con la API. Cada pedido lleva el token de la sesión; la sucursal y el rol los decide la API.
+import { obtenerToken } from './sesion'
 import type {
-  Conciliacion, DetalleConciliacion, EstadoConciliacion, EstadoReclamo, Excepcion, TipoExcepcion,
+  Conciliacion, DetalleConciliacion, EstadoConciliacion, EstadoReclamo, Excepcion, Rol, TipoExcepcion,
+  Usuario, UsuarioSucursal,
 } from './tipos'
 
 export const API_URL = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || 'http://localhost:8000'
-const SUCURSAL_ID = import.meta.env.VITE_SUCURSAL_ID as string | undefined
 
 /** Error de la API con un mensaje listo para mostrar. */
 export class ErrorApi extends Error {
@@ -13,10 +14,26 @@ export class ErrorApi extends Error {
   }
 }
 
-function headers(extra?: HeadersInit): Headers {
+async function headers(extra?: HeadersInit): Promise<Headers> {
   const h = new Headers(extra)
-  if (SUCURSAL_ID) h.set('X-Sucursal-Id', SUCURSAL_ID)
+  const token = await obtenerToken()
+  if (token) h.set('Authorization', `Bearer ${token}`)
   return h
+}
+
+let avisarVencida: ((mensaje: string) => void) | null = null
+
+/** Registra qué hacer cuando la API responde 401. Devuelve cómo dejar de escuchar. */
+export function alVencerSesion(avisar: (mensaje: string) => void): () => void {
+  avisarVencida = avisar
+  return () => {
+    avisarVencida = null
+  }
+}
+
+function revisarSesion(error: ErrorApi): ErrorApi {
+  if (error.status === 401) avisarVencida?.(error.message)
+  return error
 }
 
 function detalleDeError(cuerpo: unknown): string | null {
@@ -37,6 +54,8 @@ async function errorDe(resp: Response): Promise<ErrorApi> {
   }
   const porDefecto: Record<number, string> = {
     400: 'Pedido inválido.',
+    401: 'Tu sesión venció. Volvé a ingresar.',
+    403: 'Tu usuario no tiene permiso para hacer esto.',
     404: 'No se encontró lo pedido.',
     409: 'Ese mes o archivo ya estaba cargado.',
     422: 'Algún archivo no tiene el formato esperado.',
@@ -48,17 +67,35 @@ async function errorDe(resp: Response): Promise<ErrorApi> {
 async function pedir(ruta: string, init: RequestInit = {}): Promise<Response> {
   let resp: Response
   try {
-    resp = await fetch(`${API_URL}${ruta}`, { ...init, headers: headers(init.headers) })
+    resp = await fetch(`${API_URL}${ruta}`, { ...init, headers: await headers(init.headers) })
   } catch {
     throw new ErrorApi(`No se pudo conectar con el servidor (${API_URL}). ¿Está corriendo el backend?`, 0)
   }
-  if (!resp.ok) throw await errorDe(resp)
+  if (!resp.ok) throw revisarSesion(await errorDe(resp))
   return resp
 }
 
 const json = async <T>(ruta: string, init?: RequestInit) => (await (await pedir(ruta, init)).json()) as T
 
+const conCuerpo = (method: string, cuerpo: unknown): RequestInit => ({
+  method,
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(cuerpo),
+})
+
 export const api = {
+  yo: () => json<Usuario>('/yo'),
+
+  // Usuarios de la sucursal (solo admin)
+  listarUsuarios: () => json<UsuarioSucursal[]>('/usuarios'),
+  crearUsuario: (nuevo: { email: string; nombre: string; rol: Rol; password: string }) =>
+    json<UsuarioSucursal>('/usuarios', conCuerpo('POST', nuevo)),
+  actualizarUsuario: (id: string, cambio: { rol?: Rol; activo?: boolean }) =>
+    json<UsuarioSucursal>(`/usuarios/${id}`, conCuerpo('PATCH', cambio)),
+  cambiarPasswordDe: async (id: string, password: string) => {
+    await pedir(`/usuarios/${id}/password`, conCuerpo('POST', { password }))
+  },
+
   listarConciliaciones: () => json<Conciliacion[]>('/conciliaciones'),
 
   obtenerConciliacion: (id: string) => json<DetalleConciliacion>(`/conciliaciones/${id}`),
@@ -68,18 +105,10 @@ export const api = {
 
   /** Cambia estado de reclamo y/o nota. Una nota vacía ("") la borra. */
   actualizarExcepcion: (id: string, cambio: { estado_reclamo?: EstadoReclamo; nota?: string }) =>
-    json<Excepcion>(`/excepciones/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(cambio),
-    }),
+    json<Excepcion>(`/excepciones/${id}`, conCuerpo('PATCH', cambio)),
 
   cambiarEstado: (id: string, estado: EstadoConciliacion) =>
-    json<Conciliacion>(`/conciliaciones/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ estado }),
-    }),
+    json<Conciliacion>(`/conciliaciones/${id}`, conCuerpo('PATCH', { estado })),
 
   async descargarExcepciones(id: string, nombre: string) {
     const blob = await (await pedir(`/conciliaciones/${id}/excepciones.xlsx`)).blob()
@@ -95,7 +124,7 @@ export const api = {
    * Sube los dos reportes. Usa XMLHttpRequest (no fetch) para informar el progreso de la subida.
    * La conciliación en el servidor tarda ~12 s después de subir: `onProgreso(1)` = subida terminada.
    */
-  crearConciliacion(
+  async crearConciliacion(
     archivoMp: File,
     archivoBc: File,
     opciones: { reemplazar?: boolean; onProgreso?: (fraccion: number) => void } = {},
@@ -105,10 +134,11 @@ export const api = {
     form.append('archivo_bc', archivoBc)
     if (opciones.reemplazar) form.append('reemplazar', 'true')
 
+    const cabeceras = await headers()
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest()
       xhr.open('POST', `${API_URL}/conciliaciones`)
-      headers().forEach((v, k) => xhr.setRequestHeader(k, v))
+      cabeceras.forEach((v, k) => xhr.setRequestHeader(k, v))
       xhr.upload.onprogress = (ev) => {
         if (ev.lengthComputable) opciones.onProgreso?.(ev.loaded / ev.total)
       }
@@ -124,11 +154,11 @@ export const api = {
         if (xhr.status >= 200 && xhr.status < 300) resolve(cuerpo as Conciliacion)
         else
           reject(
-            new ErrorApi(
+            revisarSesion(new ErrorApi(
               detalleDeError(cuerpo) ??
                 (xhr.status === 409 ? 'Ese mes ya estaba cargado.' : `Error del servidor (${xhr.status}).`),
               xhr.status,
-            ),
+            )),
           )
       }
       xhr.send(form)

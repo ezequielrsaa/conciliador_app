@@ -223,9 +223,9 @@ h2 { margin: 0; font-size: 18px; font-weight: 600; }
 .texto-error { font-size: 13px; color: var(--naranja-texto); }
 .t-excepciones tbody tr { cursor: default; }
 .t-excepciones td { vertical-align: middle; }
-.t-excepciones th, .t-excepciones td { padding: 10px 12px; }
+.t-excepciones th, .t-excepciones td { padding: 10px 8px; }
 .mono { font-variant-numeric: tabular-nums; }
-.celda-larga { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.celda-larga { max-width: 88px; overflow: hidden; text-overflow: ellipsis; }
 .nota { display: flex; flex-direction: column; gap: 2px; min-width: 160px; }
 .campo-nota {
   min-height: 36px;
@@ -236,7 +236,7 @@ h2 { margin: 0; font-size: 18px; font-weight: 600; }
   font-size: 13px;
   color: var(--texto);
 }
-.guardado { font-size: 12px; color: var(--texto-2); }
+.guardado { font-size: 12px; color: var(--texto-2); white-space: normal; }
 .guardado-ok { color: #1E6B34; }
 .guardado-error { color: var(--naranja-texto); }
 
@@ -244,3 +244,27 @@ h2 { margin: 0; font-size: 18px; font-weight: 600; }
   h1 { font-size: 28px; }
   .pagina { padding: 24px 16px; }
 }
+
+/* Ingreso, cuenta y usuarios (no están en la maqueta; usan solo tokens existentes) */
+.ingreso { max-width: 440px; margin: 8vh auto 0; display: flex; flex-direction: column; gap: 24px; }
+.ingreso h1 { font-size: 28px; }
+.cuenta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; font-size: 13px; }
+.cuenta strong { color: var(--texto); font-weight: 600; }
+.cuenta-acciones { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.formulario { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.formulario .campo-etiqueta { flex: 1 1 200px; }
+.campo-etiqueta { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; }
+.campo {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--borde-boton);
+  border-radius: 8px;
+  background: #FFFFFF;
+  font: inherit;
+  font-size: 14px;
+  color: var(--texto);
+}
+.campo:focus-visible { outline: 2px solid var(--azul); outline-offset: 2px; }
+.enlace:disabled { opacity: 0.5; cursor: wait; }
+.nota-texto { white-space: normal; overflow-wrap: anywhere; }

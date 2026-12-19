@@ -15,11 +15,15 @@ PostgreSQL en Supabase (decisión: relacional, no Mongo — ver CLAUDE.md). Borr
 | Tabla | Una fila por | Claves | Notas |
 |---|---|---|---|
 | `sucursales` | Cliente / sucursal | `id` | Cada sucursal que compra la app |
-| `usuarios` | Usuario de Supabase Auth | `id` → `auth.users` | `rol`: `admin`, `carga` (sube reportes, cambia estados), `consulta` (solo mira) |
+| `usuarios` | Usuario de Supabase Auth | `id` → `auth.users` | `rol`: `admin`, `carga` (sube reportes, cambia estados), `consulta` (solo mira). `email` (para mostrar) y `activo`: la baja desactiva, no borra, para conservar la auditoría |
 | `conciliaciones` | Sucursal y mes | `unique(sucursal_id, periodo)` | Totales MP y BC, conteos por estado, exceso de comisión, `estado` (Revisar / Reclamado / Conciliado), archivos y hash |
 | `resumen_negocio` | Conciliación y negocio | `(conciliacion_id, negocio)` | Cantidades y montos por estado. Alimenta el gráfico "por negocio" y las alertas |
 | `excepciones` | Caso a revisar | `unique(conciliacion_id, tipo, id_boleta)` | Tipo, IDs, DNI, negocio, importes, diferencias, `estado_reclamo` (Pendiente / Reclamado / Resuelto / Descartado), `nota` |
 | `alertas` | Anomalía detectada | `id` | `regla`, `negocio`, `mensaje` legible, `datos` jsonb |
+
+**Auditoría:** `conciliaciones.cargado_por`; `actualizado_por` y `actualizado_en` en `conciliaciones` y `excepciones`
+guardan quién hizo el **último** cambio (no hay historial de cambios). Reemplazar un mes borra sus excepciones, con sus
+reclamos y notas.
 
 ## Reglas de alertas (etapa 5)
 Implementadas en `backend/app/alertas.py` (funciones puras, tests en `tests/test_alertas.py`). Se generan al guardar

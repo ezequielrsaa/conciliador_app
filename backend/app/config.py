@@ -18,7 +18,7 @@ class Settings:
     supabase_url: str | None
     supabase_service_role_key: str | None
     storage_bucket: str
-    # Hasta tener login (etapa 6), la API trabaja con esta sucursal o la del header X-Sucursal-Id.
+    # Solo para los scripts. La API toma la sucursal del usuario que inició sesión.
     sucursal_id: str | None
 
 

@@ -73,6 +73,13 @@ export const mesSiguiente = (periodo: string | undefined) => {
   return sig.anio === anio ? MESES[sig.mes - 1] : `${MESES[sig.mes - 1]} ${sig.anio}`
 }
 
+const diaHora = new Intl.DateTimeFormat('es-AR', {
+  day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+})
+
+/** "19/12/26, 14:30" (hora local) */
+export const fechaHora = (iso: string) => diaHora.format(new Date(iso))
+
 export const plural = (n: number, uno: string, varios: string) => `${num(n)} ${n === 1 ? uno : varios}`
 
 /** "SportClub Chango Más Talleres" → "Chango Más Talleres" (como en la maqueta). Solo para mostrar. */

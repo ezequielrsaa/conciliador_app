@@ -44,14 +44,19 @@ Tildar cada tarea al terminarla y anotar decisiones nuevas en `CLAUDE.md`.
 - [x] Correr `recalcular_alertas` en Supabase: oct 0 alertas, nov 5 (Banco Nación + comisión persistente de 4 negocios)
 - [x] Tests de base de alertas (`tests/test_db.py`, Postgres en Docker): 10 pasan
 
-## Etapa 6 — Login y sucursales
-- [ ] Supabase Auth (email + contraseña o magic link)
-- [ ] Roles `admin` / `carga` / `consulta`; probar que una sucursal no ve datos de otra (test de RLS)
-- [ ] Pantalla de administración de usuarios de la sucursal (admin)
+## Etapa 6 — Login y sucursales ✅
+- [x] Supabase Auth (email + contraseña): la API valida el JWT (`app/auth.py`) y el tablero pide ingreso
+- [x] Roles `admin` / `carga` / `consulta`; probar que una sucursal no ve datos de otra (test de RLS)
+- [x] Pantalla de administración de usuarios de la sucursal (admin)
+- [x] Auditoría: columnas `actualizado_por` (uuid del usuario, de `auth.uid()`/JWT) y `actualizado_en` en `excepciones` y `conciliaciones`; completarlas en cada PATCH para saber quién marcó un reclamo, escribió una nota o cambió el estado
+- [x] Activar en Supabase (pasos en `docs/supabase.md`, sección 5): registro público desactivado, migración `003`, primer admin, `frontend/.env.local`
 
-## Etapa 7 — Puesta en producción
+## Etapa 7 — Puesta en producción (después de la etapa 8)
+Decidido en dic 2026: no se publica hasta tener la conciliación contra ARCA.
 - [ ] Pasar el proyecto de Supabase (`sp_conciliaciones`, región sa-east-1) a plan Pro: el gratuito se pausa tras 1 semana sin uso
-- [ ] Deploy backend (Render, Railway o Fly) y frontend (Vercel o Netlify)
+- [ ] Deploy backend en Render (instancia con ≥ 1 GB de RAM) y frontend (Vercel o Netlify)
+- [ ] CORS: permitir el dominio del frontend (hoy solo `http://localhost:5173`)
+- [ ] Recuperación de contraseña por mail (necesita un SMTP propio en Supabase; hoy la cambia el admin)
 - [ ] Dominio, HTTPS, backups de Supabase, monitoreo de errores
 - [ ] Instructivo de uso para las usuarias (adaptar el Doc existente)
 
@@ -59,7 +64,7 @@ Tildar cada tarea al terminarla y anotar decisiones nuevas en `CLAUDE.md`.
 Diseño completo en `docs/conciliacion-arca.md`.
 - [ ] Resolver las preguntas abiertas de `docs/conciliacion-arca.md` (qué CUIT factura, qué archivo de MP, importe, DNI)
 - [ ] Conseguir archivos reales de un mes (Mis Comprobantes hasta el día 5 del mes siguiente + MP) y validar el diseño
-- [ ] Migración `003`: `conciliaciones.tipo` (`mp_bc` / `mp_arca`), unicidad por tipo, estados y columnas de factura
+- [ ] Migración nueva: `conciliaciones.tipo` (`mp_bc` / `mp_arca`), unicidad por tipo, estados y columnas de factura
 - [ ] Motor `app/conciliacion/arca.py` con tests sintéticos y de regresión (sin tocar `engine.py`)
 - [ ] API: campo `tipo` en `POST /conciliaciones` y filtro en `GET /conciliaciones`
 - [ ] Pantalla: selector "MP vs Reporte BC | MP vs ARCA" y tarjetas/excepciones por tipo

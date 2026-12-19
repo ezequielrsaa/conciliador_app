@@ -8,7 +8,36 @@ export type TipoExcepcion =
   | 'Falta en archivo MP'
   | 'Comisión cadena > Precio final'
 
-export interface Conciliacion {
+export type Rol = 'admin' | 'carga' | 'consulta'
+
+/** Quién ingresó (GET /yo). */
+export interface Usuario {
+  id: string
+  sucursal_id: string
+  sucursal: string
+  email: string
+  nombre: string | null
+  rol: Rol
+  activo: boolean
+}
+
+/** Fila de la pantalla de usuarios (GET /usuarios). */
+export interface UsuarioSucursal {
+  id: string
+  email: string
+  nombre: string
+  rol: Rol
+  activo: boolean
+  creado_en: string
+}
+
+/** Quién hizo el último cambio y cuándo. null = sin cambios desde la carga. */
+export interface Auditoria {
+  actualizado_en: string | null
+  actualizado_por_nombre: string | null
+}
+
+export interface Conciliacion extends Auditoria {
   id: string
   periodo: string // "AAAA-MM-01"
   estado: EstadoConciliacion
@@ -58,7 +87,7 @@ export interface DetalleConciliacion extends Omit<Conciliacion,
   alertas: Alerta[]
 }
 
-export interface Excepcion {
+export interface Excepcion extends Auditoria {
   id: string
   tipo: TipoExcepcion
   id_boleta: string

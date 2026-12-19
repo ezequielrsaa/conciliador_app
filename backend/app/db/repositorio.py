@@ -15,6 +15,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from app import alertas as al
+from app.auth import Usuario
 from app.conciliacion import engine as e
 from app.conciliacion.sedes import faltantes_por_sede
 
@@ -32,6 +33,10 @@ class MesYaCargado(Exception):
 
 class NoEncontrado(Exception):
     pass
+
+
+class UltimoAdmin(Exception):
+    """La sucursal no puede quedarse sin un admin activo."""
 
 
 # Mapeo excepción del motor -> columna de la tabla excepciones
@@ -63,6 +68,12 @@ _COLS_RESUMEN = [
     "alerta_comision_cantidad", "alerta_comision_monto",
 ]
 
+_COLS_USUARIO = "id, email, nombre, rol, activo, creado_en"
+
+# Nombre de quien hizo el último cambio. El alias de la tabla auditada tiene que ser `x`.
+_JOIN_AUTOR = "left join usuarios u on u.id = x.actualizado_por and u.sucursal_id = x.sucursal_id"
+_COL_AUTOR = "coalesce(u.nombre, u.email) as actualizado_por_nombre"
+
 
 def _texto(v):
     return None if v is None else str(v)
@@ -88,6 +99,71 @@ class Repositorio:
             ).fetchone()
             return str(fila["id"])
 
+    def nombre_sucursal(self, sucursal_id: str) -> str:
+        with self._conexion() as con:
+            fila = con.execute("select nombre from sucursales where id = %s", (sucursal_id,)).fetchone()
+            if not fila:
+                raise NoEncontrado("Sucursal no encontrada.")
+            return fila["nombre"]
+
+    # --- usuarios -----------------------------------------------------------
+    def usuario_de_sesion(self, usuario_id: str) -> Usuario | None:
+        """Única consulta que no filtra por sucursal: es la que dice cuál es la del usuario logueado."""
+        with self._conexion() as con:
+            f = con.execute(
+                "select u.id, u.sucursal_id, u.email, u.nombre, u.rol, u.activo, s.nombre as sucursal "
+                "from usuarios u join sucursales s on s.id = u.sucursal_id where u.id = %s",
+                (usuario_id,),
+            ).fetchone()
+        return Usuario(**{**f, "id": str(f["id"]), "sucursal_id": str(f["sucursal_id"])}) if f else None
+
+    def listar_usuarios(self, sucursal_id: str) -> list[dict]:
+        with self._conexion() as con:
+            return con.execute(
+                f"select {_COLS_USUARIO} from usuarios where sucursal_id = %s "
+                "order by activo desc, lower(nombre), email",
+                (sucursal_id,),
+            ).fetchall()
+
+    def obtener_usuario(self, sucursal_id: str, usuario_id: str) -> dict:
+        with self._conexion() as con:
+            fila = con.execute(
+                f"select {_COLS_USUARIO} from usuarios where sucursal_id = %s and id = %s",
+                (sucursal_id, usuario_id),
+            ).fetchone()
+            if not fila:
+                raise NoEncontrado("Usuario no encontrado.")
+            return fila
+
+    def crear_usuario(self, usuario_id: str, sucursal_id: str, email: str, nombre: str, rol: str) -> dict:
+        with self._conexion() as con:
+            return con.execute(
+                "insert into usuarios (id, sucursal_id, email, nombre, rol) values (%s, %s, %s, %s, %s) "
+                f"returning {_COLS_USUARIO}",
+                (usuario_id, sucursal_id, email, nombre, rol),
+            ).fetchone()
+
+    def actualizar_usuario(self, sucursal_id: str, usuario_id: str,
+                           rol: str | None = None, activo: bool | None = None) -> dict:
+        """Cambia rol y/o activo. UltimoAdmin si la sucursal se quedaría sin admin activo."""
+        with self._conexion() as con:
+            # Un cambio de usuarios por vez en la sucursal: dos admins no pueden sacarse el rol a la vez.
+            con.execute("select id from sucursales where id = %s for update", (sucursal_id,))
+            fila = con.execute(
+                "update usuarios set rol = coalesce(%s, rol), activo = coalesce(%s, activo) "
+                f"where sucursal_id = %s and id = %s returning {_COLS_USUARIO}",
+                (rol, activo, sucursal_id, usuario_id),
+            ).fetchone()
+            if not fila:
+                raise NoEncontrado("Usuario no encontrado.")
+            admins = con.execute(
+                "select count(*) as n from usuarios where sucursal_id = %s and rol = 'admin' and activo",
+                (sucursal_id,),
+            ).fetchone()["n"]
+            if not admins:     # la excepción deshace el update
+                raise UltimoAdmin("Tiene que quedar al menos un administrador activo en la sucursal.")
+            return fila
+
     # --- conciliaciones -----------------------------------------------------
     def guardar_conciliacion(
         self,
@@ -98,6 +174,7 @@ class Repositorio:
         archivo_bc: tuple[str, str],
         reemplazar: bool = False,
         antes_de_confirmar: Callable[[str], None] | None = None,
+        usuario_id: str | None = None,
     ) -> str:
         """Guarda conciliación + resumen por negocio + excepciones en UNA transacción.
 
@@ -134,8 +211,8 @@ class Repositorio:
                   mp_cantidad, mp_precio_final, mp_comision_mp, mp_impuestos_mp, mp_monto_recibido,
                   bc_cantidad, bc_precio_final, bc_comision_mp, bc_impuestos_mp, bc_monto_recibido,
                   cant_ok, cant_diferencia, cant_falta_en_bc, cant_falta_en_mp,
-                  cant_alerta_comision, exceso_comision
-                ) values (%s,%s,%s, %s,%s,%s,%s, %s,%s,%s,%s,%s, %s,%s,%s,%s,%s, %s,%s,%s,%s, %s,%s)
+                  cant_alerta_comision, exceso_comision, cargado_por
+                ) values (%s,%s,%s, %s,%s,%s,%s, %s,%s,%s,%s,%s, %s,%s,%s,%s,%s, %s,%s,%s,%s, %s,%s, %s)
                 returning id
                 """,
                 (
@@ -144,7 +221,7 @@ class Repositorio:
                     tm.cantidad, tm.precio_final, tm.comision_mp, tm.impuestos_mp, tm.monto_recibido,
                     tb.cantidad, tb.precio_final, tb.comision_mp, tb.impuestos_mp, tb.monto_recibido,
                     c[e.OK], c[e.DIFERENCIA], c[e.FALTA_EN_BC], r.faltan_en_mp,
-                    r.alertas_comision, r.exceso_comision,
+                    r.alertas_comision, r.exceso_comision, usuario_id,
                 ),
             ).fetchone()
             conc_id = str(fila["id"])
@@ -251,7 +328,7 @@ class Repositorio:
                 # Faltantes en PRECIO FINAL (lo que pagó el socio; así los informa el tablero: nov = $765.800),
                 # sumados desde excepciones. Monto conciliado en MONTO RECIBIDO, desde resumen_negocio.
                 """
-                select c.*,
+                select c.*, coalesce(u.nombre, u.email) as actualizado_por_nombre,
                        coalesce(e.falta_en_bc_monto, 0) as falta_en_bc_monto,
                        coalesce(e.falta_en_mp_monto, 0) as falta_en_mp_monto,
                        coalesce(r.monto_conciliado, 0)  as monto_conciliado
@@ -271,6 +348,7 @@ class Repositorio:
                     where sucursal_id = %s
                     group by conciliacion_id
                 ) e on e.conciliacion_id = c.id
+                left join usuarios u on u.id = c.actualizado_por and u.sucursal_id = c.sucursal_id
                 where c.sucursal_id = %s
                 order by c.periodo desc
                 """,
@@ -280,7 +358,8 @@ class Repositorio:
     def obtener_conciliacion(self, sucursal_id: str, conciliacion_id: str) -> dict:
         with self._conexion() as con:
             c = con.execute(
-                "select * from conciliaciones where sucursal_id = %s and id = %s",
+                f"select x.*, {_COL_AUTOR} from conciliaciones x {_JOIN_AUTOR} "
+                "where x.sucursal_id = %s and x.id = %s",
                 (sucursal_id, conciliacion_id),
             ).fetchone()
             if not c:
@@ -298,22 +377,26 @@ class Repositorio:
             return c
 
     def listar_excepciones(self, sucursal_id: str, conciliacion_id: str, tipo: str | None = None) -> list[dict]:
-        sql = "select * from excepciones where sucursal_id = %s and conciliacion_id = %s"
+        sql = (f"select x.*, {_COL_AUTOR} from excepciones x {_JOIN_AUTOR} "
+               "where x.sucursal_id = %s and x.conciliacion_id = %s")
         params: list = [sucursal_id, conciliacion_id]
         if tipo:
-            sql += " and tipo = %s"
+            sql += " and x.tipo = %s"
             params.append(tipo)
-        sql += " order by tipo, negocio, id_boleta"
+        sql += " order by x.tipo, x.negocio, x.id_boleta"
         with self._conexion() as con:
             return con.execute(sql, params).fetchall()
 
-    def actualizar_estado_conciliacion(self, sucursal_id: str, conciliacion_id: str, estado: str) -> dict:
+    def actualizar_estado_conciliacion(self, sucursal_id: str, conciliacion_id: str, estado: str,
+                                       usuario_id: str | None = None) -> dict:
         if estado not in ESTADOS_CONCILIACION:
             raise ValueError(f"Estado inválido: {estado}")
         with self._conexion() as con:
             fila = con.execute(
-                "update conciliaciones set estado = %s where sucursal_id = %s and id = %s returning *",
-                (estado, sucursal_id, conciliacion_id),
+                "with x as (update conciliaciones set estado = %s, actualizado_por = %s, actualizado_en = now() "
+                "where sucursal_id = %s and id = %s returning *) "
+                f"select x.*, {_COL_AUTOR} from x {_JOIN_AUTOR}",
+                (estado, usuario_id, sucursal_id, conciliacion_id),
             ).fetchone()
             if not fila:
                 raise NoEncontrado("Conciliación no encontrada.")
@@ -321,15 +404,17 @@ class Repositorio:
 
     def actualizar_excepcion(
         self, sucursal_id: str, excepcion_id: str,
-        estado_reclamo: str | None = None, nota: str | None = None,
+        estado_reclamo: str | None = None, nota: str | None = None, usuario_id: str | None = None,
     ) -> dict:
         if estado_reclamo is not None and estado_reclamo not in ESTADOS_RECLAMO:
             raise ValueError(f"Estado de reclamo inválido: {estado_reclamo}")
         with self._conexion() as con:
             fila = con.execute(
-                "update excepciones set estado_reclamo = coalesce(%s, estado_reclamo), "
-                "nota = coalesce(%s, nota) where sucursal_id = %s and id = %s returning *",
-                (estado_reclamo, nota, sucursal_id, excepcion_id),
+                "with x as (update excepciones set estado_reclamo = coalesce(%s, estado_reclamo), "
+                "nota = coalesce(%s, nota), actualizado_por = %s, actualizado_en = now() "
+                "where sucursal_id = %s and id = %s returning *) "
+                f"select x.*, {_COL_AUTOR} from x {_JOIN_AUTOR}",
+                (estado_reclamo, nota, usuario_id, sucursal_id, excepcion_id),
             ).fetchone()
             if not fila:
                 raise NoEncontrado("Excepción no encontrada.")

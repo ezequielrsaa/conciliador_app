@@ -30,8 +30,12 @@ Al terminar una tarea: tildala en `docs/plan.md` y anotá acá cualquier decisi�
 | Archivos originales | Supabase Storage, bucket privado `reportes`, ruta `<sucursal>/<AAAA-MM>/` | Auditoría. Si falla la subida, se deshace la transacción |
 | Mes de la conciliación | Se detecta de la Fecha de Aprobación del archivo MP; si el usuario indica otro, error 422 | Evita cargar un reporte en el mes equivocado |
 | Duplicados | 409 si el mes ya está cargado (salvo `reemplazar=true`) o si un archivo (sha256) ya se usó en otro mes | |
-| Sucursal sin login (temporal) | Header `X-Sucursal-Id` o `SUCURSAL_ID` del `.env` | Hasta la etapa 6 (Supabase Auth + JWT) |
-| Config del frontend | `frontend/.env.local` (`VITE_API_URL`, `VITE_SUCURSAL_ID`), no el `.env` de la raíz | Lo `VITE_*` queda público en el navegador; el `.env` raíz tiene secretos |
+| Login | Supabase Auth, email y contraseña. El token solo dice quién es; **sucursal, rol y `activo` se leen de `usuarios` en cada pedido**. `SUCURSAL_ID` queda solo para los scripts | Una baja o cambio de rol rige al instante, sin esperar a que venza el token |
+| Permisos | Ver y descargar: todos. Cargar, estados y notas: `carga` y `admin`. Usuarios: `admin`. Los controla la API (`get_usuario`, `puede_cargar`, `es_admin`); el frontend solo oculta | El backend saltea RLS |
+| Escritura en la base | Solo por el backend: `anon` y `authenticated` no pueden escribir (migración 003). Una tabla nueva nace sin permisos: darle `grant select` y RLS en su migración si hace falta | Por la API REST de Supabase, `carga` podía cambiar importes sin auditoría |
+| Producción | Recién después de la etapa 8 (ARCA). Backend en Render, ≥ 1 GB de RAM | Decisión del desarrollador (dic 2026) |
+| Usuarios | Los crea el admin con contraseña provisoria. Baja = `activo = false`, nunca borrar. Siempre queda un admin activo | La auditoría referencia al usuario. Mails de recuperación: etapa 7 |
+| Config del frontend | `frontend/.env.local` (`VITE_API_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`), no el `.env` de la raíz | Lo `VITE_*` queda público en el navegador; el `.env` raíz tiene secretos |
 | Gráficos | Recharts para barras apiladas por mes; barras por negocio con CSS | Como la maqueta; sin otra dependencia |
 | Montos de faltantes en el tablero | **Precio final** (desde `excepciones`); monto conciliado en **monto recibido** (desde `resumen_negocio`) | Así los informa la maqueta aprobada (nov: $765.800; en recibido serían $719.125,89) |
 | Por qué negocio se muestra cada cosa | **Faltantes** (Falta en BC / Falta en archivo MP) → por `negocio_vendedor` (la sede que vendió y cobró; si viene vacío, `negocio`), agrupando `excepciones`. **Exceso de comisión** → por `Negocio` (`resumen_negocio`). La alerta de etapa 5 "negocio con faltantes nuevos" también usa `negocio_vendedor` | La regla de sede está **en los dos lados**: `backend/app/conciliacion/sedes.py` (alertas, se graban al guardar) y `frontend/src/lib/sedes.ts` (solo interfaz). **Si cambia, cambiarla en ambos** (y sus tests). El motor y `resumen_negocio` siguen agrupando por `Negocio` (no se tocan). En nov, por `Negocio` los 13 faltantes caen en 2 negocios; por `negocio_vendedor` son todos de Banco Nación |
@@ -45,12 +49,14 @@ backend/
   app/conciliacion/sedes.py    regla de sede de los faltantes (negocio_vendedor → negocio). Misma regla en frontend/src/lib/sedes.ts
   app/db/repositorio.py        TODA la SQL (psycopg). Filtra siempre por sucursal_id
   app/servicios.py             casos de uso (cargar_conciliacion) usados por API y scripts
+  app/auth.py                  valida el JWT de Supabase (ES256, claves públicas del proyecto)
+  app/usuarios_auth.py         cuentas en Supabase Auth (API de administración); versión falsa para tests
   app/storage.py               subida de originales a Supabase Storage (StorageNulo en dev/tests)
   app/config.py                variables de entorno (lee ../.env)
   app/main.py                  API FastAPI
-  scripts/                     conciliar_cli, aplicar_migraciones, crear_sucursal, cargar_historico, recalcular_alertas
-  tests/                       test_engine, test_sedes, test_alertas, test_api (sin base), test_db (TEST_DATABASE_URL), test_datos_reales (CONCILIADOR_DATOS)
-db/migrations/                 001_init.sql (tablas + RLS), 002_storage_bucket.sql
+  scripts/                     conciliar_cli, aplicar_migraciones, crear_sucursal, crear_usuario, cargar_historico, recalcular_alertas
+  tests/                       test_engine, test_sedes, test_alertas, test_api, test_auth (sin base), test_db (TEST_DATABASE_URL), test_datos_reales (CONCILIADOR_DATOS)
+db/migrations/                 001_init.sql (tablas + RLS), 002_storage_bucket.sql, 003_usuarios_auditoria.sql
 db/test_stubs.sql              imita auth/storage de Supabase para testear en Postgres común
 docs/plan.md                   etapas y checklist
 docs/supabase.md               cómo conectar el proyecto a Supabase en la nube
@@ -61,7 +67,9 @@ docs/diseno/                   maqueta aprobada: tablero.html, capturas tablero.
 frontend/                      React + Vite + TS: src/api (cliente), src/componentes (bloques 1–8), src/lib/formato.ts (es-AR)
 ```
 
-## API (etapa 3)
+## API
+Todo salvo `/health` pide `Authorization: Bearer <token>`: 401 sin sesión válida, 403 sin permiso o dado de baja.
+
 | Método y ruta | Qué hace |
 |---|---|
 | `POST /conciliaciones/preview` (+ `/excepciones.xlsx`) | Concilia sin guardar |
@@ -72,6 +80,9 @@ frontend/                      React + Vite + TS: src/api (cliente), src/compone
 | `GET /conciliaciones/{id}/excepciones.xlsx` | Excel para reclamar |
 | `PATCH /conciliaciones/{id}` | `{"estado": "Revisar" / "Reclamado" / "Conciliado"}` |
 | `PATCH /excepciones/{id}` | `{"estado_reclamo": ..., "nota": ...}` |
+| `GET /yo` | Usuario logueado, con sucursal y rol |
+| `GET /usuarios`, `POST /usuarios` | Usuarios de la sucursal; alta con contraseña provisoria (admin) |
+| `PATCH /usuarios/{id}`, `POST /usuarios/{id}/password` | `{"rol", "activo"}`; contraseña provisoria nueva (admin) |
 
 ## Comandos
 ```bash
@@ -84,6 +95,7 @@ uvicorn app.main:app --reload                         # API en http://localhost:
 cd ../frontend && npm install && npm run dev          # tablero en http://localhost:5173 (copiar .env.example a .env.local)
 python -m scripts.aplicar_migraciones [--ver]
 python -m scripts.crear_sucursal "Nombre"
+python -m scripts.crear_usuario email "Nombre"         # primer admin de SUCURSAL_ID; pide la contraseña
 python -m scripts.cargar_historico [--reemplazar] [--mes AAAA-MM MP.xlsx BC.xlsx]
 python -m scripts.recalcular_alertas [--desde AAAA-MM]    # regenera alertas desde la base (escribe solo en `alertas`)
 python -m scripts.conciliar_cli "<PROCESADOR MP>.xlsx" "<REPORTE BC>.xlsx" --excel excepciones.xlsx
@@ -104,7 +116,8 @@ python -m scripts.conciliar_cli "<PROCESADOR MP>.xlsx" "<REPORTE BC>.xlsx" --exc
 - Columnas de los reportes se referencian por **nombre**, nunca por letra.
 
 ## Estado actual
-Etapas 1 a 5 terminadas. Supabase en la nube conectado: proyecto `sp_conciliaciones` (plan gratuito, región
+Etapas 1 a 6 terminadas. Login activo en Supabase (migración 003 aplicada, registro público desactivado, un admin).
+**Próximo paso: etapa 8 (ARCA)**, que espera respuestas y archivos reales. La 7 (producción) va después. Supabase en la nube conectado: proyecto `sp_conciliaciones` (plan gratuito, región
 sa-east-1, conexión por Session pooler), con tablas, una sucursal y el histórico de oct y nov 2026 cargado
 (datos y Excel originales en Storage). Etapa 4 terminada: tablero (bloques 1–7), vista de excepciones (bloque 8, no estaba en la maqueta)
 y carga de meses desde el navegador, con datos reales.
