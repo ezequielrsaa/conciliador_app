@@ -29,7 +29,7 @@ a:hover { color: var(--azul-hover); }
   min-height: 100vh;
   padding: 32px 24px;
 }
-.contenedor { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
+.contenedor { width: 100%; max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
 
 h1 { margin: 0; font-family: var(--titulos); font-size: 36px; font-weight: 600; }
 h2 { margin: 0; font-size: 18px; font-weight: 600; }
@@ -268,3 +268,20 @@ h2 { margin: 0; font-size: 18px; font-weight: 600; }
 .campo:focus-visible { outline: 2px solid var(--azul); outline-offset: 2px; }
 .enlace:disabled { opacity: 0.5; cursor: wait; }
 .nota-texto { white-space: normal; overflow-wrap: anywhere; }
+
+/* Tabs: MP vs Reporte BC | MP vs ARCA */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--borde); }
+.tab {
+  min-height: 44px;
+  padding: 0 16px;
+  border: none;
+  border-bottom: 3px solid transparent;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--texto-2);
+  cursor: pointer;
+}
+.tab[aria-current='page'] { color: var(--azul); border-bottom-color: var(--azul); }
+.tab:focus-visible { outline: 2px solid var(--azul); outline-offset: -2px; }
+[hidden] { display: none !important; }

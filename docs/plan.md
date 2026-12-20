@@ -60,15 +60,19 @@ Decidido en dic 2026: no se publica hasta tener la conciliación contra ARCA.
 - [ ] Dominio, HTTPS, backups de Supabase, monitoreo de errores
 - [ ] Instructivo de uso para las usuarias (adaptar el Doc existente)
 
-## Etapa 8 — Conciliación MP vs ARCA (diseño listo, sin construir)
-Diseño completo en `docs/conciliacion-arca.md`.
+## Etapa 8 — Conciliación MP vs ARCA
+Diseño y reglas en `docs/conciliacion-arca.md`.
+
+Primera parte, sin guardar ✅
+- [x] Motor `app/conciliacion/arca.py` con tests sintéticos (`tests/test_arca.py`), sin tocar `engine.py`
+- [x] Facturas en efectivo explicadas con el Reporte BC
+- [x] API `POST /conciliaciones/{id}/arca` (+ `/excepciones.xlsx`): usa los originales de MP y BC de Storage
+- [x] Tab "MP vs ARCA" y aviso si el export no cubre los primeros días del mes siguiente
+
+Segunda parte, espera archivos reales
 - [ ] Resolver las preguntas abiertas de `docs/conciliacion-arca.md` (qué CUIT factura, qué archivo de MP, importe, DNI)
-- [ ] Conseguir archivos reales de un mes (Mis Comprobantes hasta el día 5 del mes siguiente + MP) y validar el diseño
-- [ ] Migración nueva: `conciliaciones.tipo` (`mp_bc` / `mp_arca`), unicidad por tipo, estados y columnas de factura
-- [ ] Motor `app/conciliacion/arca.py` con tests sintéticos y de regresión (sin tocar `engine.py`)
-- [ ] API: campo `tipo` en `POST /conciliaciones` y filtro en `GET /conciliaciones`
-- [ ] Pantalla: selector "MP vs Reporte BC | MP vs ARCA" y tarjetas/excepciones por tipo
-- [ ] Aviso si el export de ARCA no cubre los primeros días del mes siguiente
+- [ ] Conseguir los archivos de un mes (Mis Comprobantes hasta el día 5 del mes siguiente + MP), validar las reglas y fijarlas como test de regresión
+- [ ] Migración nueva: guardar resultado, histórico, reclamos y notas; alertas propias
 
 ## Ideas para más adelante
 - Modelo de predicción de cobros fallidos (requiere exportar cobros rechazados/reintentos, que hoy los reportes no traen).

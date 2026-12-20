@@ -33,6 +33,7 @@ Al terminar una tarea: tildala en `docs/plan.md` y anotá acá cualquier decisi�
 | Login | Supabase Auth, email y contraseña. El token solo dice quién es; **sucursal, rol y `activo` se leen de `usuarios` en cada pedido**. `SUCURSAL_ID` queda solo para los scripts | Una baja o cambio de rol rige al instante, sin esperar a que venza el token |
 | Permisos | Ver y descargar: todos. Cargar, estados y notas: `carga` y `admin`. Usuarios: `admin`. Los controla la API (`get_usuario`, `puede_cargar`, `es_admin`); el frontend solo oculta | El backend saltea RLS |
 | Escritura en la base | Solo por el backend: `anon` y `authenticated` no pueden escribir (migración 003). Una tabla nueva nace sin permisos: darle `grant select` y RLS en su migración si hace falta | Por la API REST de Supabase, `carga` podía cambiar importes sin auditoría |
+| MP vs ARCA | Tab propio. Se sube **solo el archivo de ARCA**; MP y BC salen de los originales en Storage. Sin ID común: cruza por DNI + importe + fecha, y el Reporte BC explica las facturas en efectivo. **Por ahora no guarda nada** | Las reglas no están validadas con facturas reales; guardar ahora sería rehacer tablas |
 | Producción | Recién después de la etapa 8 (ARCA). Backend en Render, ≥ 1 GB de RAM | Decisión del desarrollador (dic 2026) |
 | Usuarios | Los crea el admin con contraseña provisoria. Baja = `activo = false`, nunca borrar. Siempre queda un admin activo | La auditoría referencia al usuario. Mails de recuperación: etapa 7 |
 | Config del frontend | `frontend/.env.local` (`VITE_API_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`), no el `.env` de la raíz | Lo `VITE_*` queda público en el navegador; el `.env` raíz tiene secretos |
@@ -46,6 +47,7 @@ Al terminar una tarea: tildala en `docs/plan.md` y anotá acá cualquier decisi�
 backend/
   app/conciliacion/engine.py   motor (funciones puras, sin DB) ← validado con datos reales
   app/alertas.py              reglas de alertas automáticas (funciones puras; umbrales en constantes)
+  app/conciliacion/arca.py     cruce MP vs facturas de ARCA (funciones puras; reglas sin validar con datos reales)
   app/conciliacion/sedes.py    regla de sede de los faltantes (negocio_vendedor → negocio). Misma regla en frontend/src/lib/sedes.ts
   app/db/repositorio.py        TODA la SQL (psycopg). Filtra siempre por sucursal_id
   app/servicios.py             casos de uso (cargar_conciliacion) usados por API y scripts
@@ -55,12 +57,12 @@ backend/
   app/config.py                variables de entorno (lee ../.env)
   app/main.py                  API FastAPI
   scripts/                     conciliar_cli, aplicar_migraciones, crear_sucursal, crear_usuario, cargar_historico, recalcular_alertas
-  tests/                       test_engine, test_sedes, test_alertas, test_api, test_auth (sin base), test_db (TEST_DATABASE_URL), test_datos_reales (CONCILIADOR_DATOS)
+  tests/                       test_engine, test_arca, test_sedes, test_alertas, test_api, test_auth (sin base), test_db (TEST_DATABASE_URL), test_datos_reales (CONCILIADOR_DATOS)
 db/migrations/                 001_init.sql (tablas + RLS), 002_storage_bucket.sql, 003_usuarios_auditoria.sql
 db/test_stubs.sql              imita auth/storage de Supabase para testear en Postgres común
 docs/plan.md                   etapas y checklist
 docs/supabase.md               cómo conectar el proyecto a Supabase en la nube
-docs/conciliacion-arca.md      diseño de la 2ª conciliación (MP vs facturas de ARCA), etapa 8, sin construir
+docs/conciliacion-arca.md      2ª conciliación (MP vs facturas de ARCA), etapa 8: reglas, estado y preguntas abiertas
 docs/logica-conciliacion.md    reglas, formato de archivos, resultados reales y hallazgos
 docs/modelo-datos.md           tablas, principios y reglas de alertas
 docs/diseno/                   maqueta aprobada: tablero.html, capturas tablero.png y tablero-celular.png, tokens y bloques
@@ -80,6 +82,7 @@ Todo salvo `/health` pide `Authorization: Bearer <token>`: 401 sin sesión váli
 | `GET /conciliaciones/{id}/excepciones.xlsx` | Excel para reclamar |
 | `PATCH /conciliaciones/{id}` | `{"estado": "Revisar" / "Reclamado" / "Conciliado"}` |
 | `PATCH /excepciones/{id}` | `{"estado_reclamo": ..., "nota": ...}` |
+| `POST /conciliaciones/{id}/arca` (+ `/excepciones.xlsx`) | Multipart `archivo_arca`. Cruza el mes contra ARCA sin guardar (admin y carga). 409 si faltan los originales en Storage |
 | `GET /yo` | Usuario logueado, con sucursal y rol |
 | `GET /usuarios`, `POST /usuarios` | Usuarios de la sucursal; alta con contraseña provisoria (admin) |
 | `PATCH /usuarios/{id}`, `POST /usuarios/{id}/password` | `{"rol", "activo"}`; contraseña provisoria nueva (admin) |
@@ -117,7 +120,7 @@ python -m scripts.conciliar_cli "<PROCESADOR MP>.xlsx" "<REPORTE BC>.xlsx" --exc
 
 ## Estado actual
 Etapas 1 a 6 terminadas. Login activo en Supabase (migración 003 aplicada, registro público desactivado, un admin).
-**Próximo paso: etapa 8 (ARCA)**, que espera respuestas y archivos reales. La 7 (producción) va después. Supabase en la nube conectado: proyecto `sp_conciliaciones` (plan gratuito, región
+Etapa 8 (ARCA): cruce y tab hechos, sin guardar. **Próximo paso: validar con archivos reales** y recién ahí guardar. La 7 (producción) va después. Supabase en la nube conectado: proyecto `sp_conciliaciones` (plan gratuito, región
 sa-east-1, conexión por Session pooler), con tablas, una sucursal y el histórico de oct y nov 2026 cargado
 (datos y Excel originales en Storage). Etapa 4 terminada: tablero (bloques 1–7), vista de excepciones (bloque 8, no estaba en la maqueta)
 y carga de meses desde el navegador, con datos reales.
@@ -133,4 +136,4 @@ Lecciones de la puesta en marcha:
 - ¿Las otras sucursales reciben su propio Reporte BC o todas sacan el mismo reporte general? (El de nov trae varios negocios mezclados.) Define si una "sucursal" del sistema equivale a un "Negocio" del reporte.
 - Faltantes de Banco Nación en nov 2026: confirmar con Sport Club por qué no figuran en el Reporte BC.
 - Confirmar con Sport Club que `Negocio vendedor` es la sede responsable del cobro (base de cómo se muestran los faltantes).
-- Conciliación MP vs ARCA (etapa 8): 4 preguntas abiertas al final de `docs/conciliacion-arca.md`. No construir hasta resolverlas y tener archivos reales.
+- Conciliación MP vs ARCA (etapa 8): 4 preguntas abiertas al final de `docs/conciliacion-arca.md`. No guardar resultados en la base hasta resolverlas y validar con archivos reales.

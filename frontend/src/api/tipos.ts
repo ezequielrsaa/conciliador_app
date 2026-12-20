@@ -87,6 +87,46 @@ export interface DetalleConciliacion extends Omit<Conciliacion,
   alertas: Alerta[]
 }
 
+export type EstadoArca =
+  | 'Con factura'
+  | 'Facturado con demora'
+  | 'Emparejado por importe'
+  | 'Diferencia de importe'
+  | 'Cobro sin factura'
+  | 'Pendiente de factura'
+  | 'Factura en efectivo'
+  | 'Factura de otro cobro de MP'
+  | 'Factura sin explicar'
+  | 'Factura de posible mes anterior'
+  | 'Comprobante a revisar'
+  | 'Nota de crédito'
+  | 'Factura anulada'
+
+/** Cruce de un mes contra Mis Comprobantes (POST /conciliaciones/{id}/arca). No se guarda. */
+export interface ResultadoArca {
+  periodo: string // "AAAA-MM"
+  facturas_desde: string // "AAAA-MM-DD"
+  facturas_hasta: string
+  cobros_cantidad: number
+  cobros_monto: number
+  estados: Record<EstadoArca, { cantidad: number; monto: number }>
+  sin_factura_por_sede: { sede: string; cantidad: number; monto: number; cobros: number }[]
+  /** Hasta 200 filas por estado; sin "Con factura" ni "Factura de otro cobro de MP". */
+  detalle: {
+    estado: EstadoArca
+    sede: string | null
+    dni: string | null
+    fecha_cobro: string | null // "DD/MM/AAAA"
+    importe_cobro: number | null
+    id_boleta: string | null
+    id_pago: string | null
+    fecha_factura: string | null
+    importe_factura: number | null
+    factura: string | null
+    cae: string | null
+  }[]
+}
+
 export interface Excepcion extends Auditoria {
   id: string
   tipo: TipoExcepcion

@@ -8,8 +8,10 @@ import re
 from datetime import date
 
 from app.auth import ROLES
-from app.conciliacion import conciliar_archivos
+from app.conciliacion import conciliar_archivos, leer_reporte
+from app.conciliacion.arca import ResultadoArca, conciliar_arca, leer_arca
 from app.db import Repositorio
+from app.storage import ArchivoNoGuardado
 
 
 log = logging.getLogger(__name__)
@@ -24,6 +26,15 @@ class PeriodoInvalido(ValueError):
 
 class DatosUsuarioInvalidos(ValueError):
     pass
+
+
+class OriginalesNoDisponibles(Exception):
+    """Faltan en Storage los .xlsx con los que se cargó el mes, o no son los mismos."""
+
+
+def ruta_original(sucursal_id: str, periodo: date, tipo: str, sha256: str) -> str:
+    """Dónde se guarda en Storage el .xlsx original; `tipo`: "mp" o "bc"."""
+    return f"{sucursal_id}/{periodo:%Y-%m}/{tipo}_{sha256[:12]}.xlsx"
 
 
 def parsear_periodo(texto: str) -> date:
@@ -61,9 +72,8 @@ def cargar_conciliacion(
     sha_bc = hashlib.sha256(bc[1]).hexdigest()
 
     def subir_originales(_conc_id: str) -> None:
-        carpeta = f"{sucursal_id}/{fecha_periodo:%Y-%m}"
-        storage.subir(f"{carpeta}/mp_{sha_mp[:12]}.xlsx", mp[1])
-        storage.subir(f"{carpeta}/bc_{sha_bc[:12]}.xlsx", bc[1])
+        storage.subir(ruta_original(sucursal_id, fecha_periodo, "mp", sha_mp), mp[1])
+        storage.subir(ruta_original(sucursal_id, fecha_periodo, "bc", sha_bc), bc[1])
 
     conc_id = repo.guardar_conciliacion(
         sucursal_id, fecha_periodo, resultado,
@@ -71,6 +81,26 @@ def cargar_conciliacion(
         reemplazar=reemplazar, antes_de_confirmar=subir_originales, usuario_id=usuario_id,
     )
     return repo.obtener_conciliacion(sucursal_id, conc_id)
+
+
+def conciliar_con_arca(repo: Repositorio, storage, sucursal_id: str, conciliacion_id: str,
+                       archivo_arca: bytes) -> ResultadoArca:
+    """Cruza un mes ya cargado contra Mis Comprobantes. Usa los originales de Storage; no guarda nada."""
+    c = repo.obtener_conciliacion(sucursal_id, conciliacion_id)
+    arca = leer_arca(io.BytesIO(archivo_arca))      # antes de bajar 26 MB, por si el archivo está mal
+
+    def original(tipo: str):
+        sha = c[f"archivo_{tipo}_sha256"]
+        try:
+            contenido = storage.bajar(ruta_original(sucursal_id, c["periodo"], tipo, sha))
+        except ArchivoNoGuardado:
+            contenido = b""
+        if hashlib.sha256(contenido).hexdigest() != sha:
+            raise OriginalesNoDisponibles(
+                f"No están guardados los archivos de {c['periodo']:%m/%Y}. Volvé a cargar ese mes en MP vs Reporte BC.")
+        return leer_reporte(io.BytesIO(contenido), c[f"archivo_{tipo}_nombre"])
+
+    return conciliar_arca(original("mp"), original("bc"), arca, c["periodo"])
 
 
 # --- usuarios -----------------------------------------------------------------

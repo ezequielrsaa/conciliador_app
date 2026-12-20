@@ -5,12 +5,13 @@ import type { Conciliacion } from '../api/tipos'
 import { mesLargo, mesTitulo } from '../lib/formato'
 
 interface Props {
+  contra: 'Reporte BC' | 'ARCA'
   conciliaciones: Conciliacion[]
   seleccionada: Conciliacion | null
   onSeleccionar: (id: string) => void
 }
 
-export function Encabezado({ conciliaciones, seleccionada, onSeleccionar }: Props) {
+export function Encabezado({ contra, conciliaciones, seleccionada, onSeleccionar }: Props) {
   const [descargando, setDescargando] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -31,7 +32,7 @@ export function Encabezado({ conciliaciones, seleccionada, onSeleccionar }: Prop
     <header className="encabezado">
       <div className="encabezado-textos">
         <span className="etiqueta">SPORT CLUB · COBRANZA</span>
-        <h1>Conciliación Mercado Pago vs Reporte BC</h1>
+        <h1>Conciliación Mercado Pago vs {contra}</h1>
         <span style={{ fontSize: 14, color: 'var(--texto-2)' }}>
           {seleccionada
             ? `Mes seleccionado: ${mesLargo(seleccionada.periodo)} · ${seleccionada.archivo_mp_nombre}`
@@ -53,9 +54,11 @@ export function Encabezado({ conciliaciones, seleccionada, onSeleccionar }: Prop
               </option>
             ))}
           </select>
-          <button type="button" className="boton boton-primario" onClick={descargar} disabled={!seleccionada || descargando}>
-            {descargando ? 'Descargando…' : 'Descargar excepciones (.xlsx)'}
-          </button>
+          {contra === 'Reporte BC' && (
+            <button type="button" className="boton boton-primario" onClick={descargar} disabled={!seleccionada || descargando}>
+              {descargando ? 'Descargando…' : 'Descargar excepciones (.xlsx)'}
+            </button>
+          )}
         </div>
       )}
     </header>

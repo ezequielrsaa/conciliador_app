@@ -1,11 +1,15 @@
-# Conciliación MP vs ARCA (diseño, no implementado)
+# Conciliación MP vs ARCA
 
 Segunda conciliación de la app: cobros de **Mercado Pago** contra las **facturas emitidas en ARCA**
-("Mis Comprobantes Emitidos"). Es **independiente** de MP vs Reporte BC: cada conciliación tiene a MP como
-base y el usuario elige cuál hacer. Nunca se cruzan las tres fuentes a la vez.
+("Mis Comprobantes Emitidos"). Tab "MP vs ARCA" del tablero.
 
-Estado: diseño validado solo con las **columnas** del export de ARCA (un export vacío). Falta probarlo con
-archivos reales de una sede que facture. Ver "Preguntas abiertas" al final: hay que resolverlas antes de construir.
+**Estado (dic 2026): primera parte hecha.** El cruce (`backend/app/conciliacion/arca.py`) y el tab funcionan, pero el
+resultado **no se guarda**: las reglas están probadas solo con facturas inventadas. Con los archivos reales hay que
+validarlas, fijarlas como test de regresión y recién ahí agregar tablas, histórico, reclamos y alertas.
+
+**Cómo se usa:** se elige un mes ya cargado en MP vs Reporte BC y se sube solo el archivo de ARCA. MP y BC se toman de los
+originales guardados en Storage. El Reporte BC sirve para explicar las facturas que no son del archivo MP: trae los cobros
+en efectivo y los de MP con comisión de cadena.
 
 ## Pregunta que responde
 **¿Cada cobro de Mercado Pago tiene su factura?** Un cobro sin factura es un ingreso sin facturar: es el
@@ -35,28 +39,35 @@ El CUIT se puede leer del título.
 | `Imp. Total` | Importe facturado. Se compara con `Precio Final` del cobro de MP (confirmar) |
 | Columnas de neto e IVA | No se usan en el cruce; se pueden mostrar en el detalle |
 
-## Reglas del cruce (propuesta)
-Sin ID común entre MP y ARCA: se empareja por datos. Cada factura y cada cobro se usan una sola vez.
+## Reglas del cruce
+Sin ID común entre MP y ARCA: se empareja por datos. Cada factura y cada cobro se usan una sola vez. "Coincide" = mismo DNI
+(de un CUIT/CUIL se toma el DNI que contiene) e importe = `Precio Final` al centavo. "En término" = factura 0 a 3 días después
+de la aprobación; "con demora" = 4 a 30. Con varios candidatos gana la fecha más cercana. Orden:
 
-1. **Pasada 1, segura**: mismo DNI (`Nro. Doc. Receptor` = `DNI del Socio`) + `Imp. Total` = `Precio Final`
-   (tolerancia $0,01) + factura entre **0 y 3 días** después de la aprobación del cobro.
-   Si hay varios candidatos, el de fecha más cercana.
-2. **Pasada 2, por importe**: facturas sin DNI (tipo 99) con mismo importe y fecha en la ventana.
-   Se marcan como **"Emparejado por importe"** (confiabilidad menor; el reporte lo distingue).
-3. **Pasada 3, totales diarios**: lo que quede sin emparejar se compara como suma por día, para saber si
-   falta facturar plata aunque no se pueda decir qué cobro exacto es.
+1. Nota de crédito ↔ factura anterior que coincide → la anula.
+2. En término: archivo MP → efectivo del BC → otros cobros de MP del BC.
+3. Con demora: en el mismo orden.
+4. Mismo DNI y en término, distinto importe → diferencia.
+5. Factura **sin documento** ↔ cobro MP por importe, en término → emparejado por importe.
 
-### Resultados
-| Estado | Dirección | Gravedad |
+| Estado | Qué es | Gravedad |
 |---|---|---|
-| OK | MP → ARCA | — |
-| Emparejado por importe | MP → ARCA | Revisar si se quiere |
-| **Cobro sin factura** | MP → ARCA | **Grave**: ingreso sin facturar |
-| Diferencia de importe | MP → ARCA | Mismo DNI y fecha, distinto monto |
-| Facturado con demora | MP → ARCA | Factura > 3 días después del cobro |
-| Factura sin cobro MP | ARCA → MP | **Informativo**: probablemente efectivo o cobro adicional |
-| Comprobante agrupado / moneda extranjera | ARCA | Revisar a mano |
-| Nota de crédito | ARCA | Se muestra aparte y resta del total facturado |
+| Con factura | Cobro de MP facturado en término | — |
+| **Cobro sin factura** | Ingreso sin facturar | **Grave** |
+| Pendiente de factura | El archivo de ARCA termina antes de que venza su plazo de 3 días | Exportar de nuevo, hasta el día 5 |
+| Facturado con demora · Diferencia de importe | | Revisar |
+| Emparejado por importe | Factura sin DNI: no se sabe con certeza de qué cobro es | Menos confiable |
+| Factura en efectivo · Factura de otro cobro de MP | Explicadas por el Reporte BC | Normal |
+| Factura sin explicar | Sin cobro en MP ni en BC | Revisar |
+| Factura de posible mes anterior | De los primeros 3 días del mes | Informativo |
+| Comprobante a revisar | Agrupado, en otra moneda o nota de débito | A mano |
+| Nota de crédito · Factura anulada | | Informativo |
+
+Los cobros de precio 0 no se facturan: quedan afuera. Las facturas de otros meses sin pareja se ignoran.
+
+**Prueba con facturas inventadas sobre los cobros reales de nov 2026** (17 mil facturas): con DNI encontró exactamente los
+50 cobros sin factura plantados. Con 200 facturas sin DNI, la cantidad fue aproximada (54) pero la mitad de los cobros
+señalados eran otros del mismo importe. **Si las facturas reales no traen DNI, el cruce uno a uno no sirve** (pregunta 4).
 
 ## Bordes a contemplar
 - **Fin de mes**: los cobros de los últimos días del mes se facturan el mes siguiente (24 h después).
@@ -66,11 +77,11 @@ Sin ID común entre MP y ARCA: se empareja por datos. Cada factura y cada cobro 
   marcan como "corresponde al mes anterior".
 - **Efectivo y cobros adicionales**: en nov 2026 el Reporte BC tenía 7.535 cobros en efectivo. Si se facturan,
   habrá miles de facturas sin cobro en MP y es **normal**. Se muestran agrupadas con su total, no como errores.
-  (Opcional a futuro: explicarlas una por una contra los cobros "Efectivo" del Reporte BC del mismo mes.)
+  Se explican una por una contra los cobros `Efectivo` del Reporte BC del mismo mes.
 - **Notas de crédito**: devoluciones o anulaciones. Restan; si anulan una factura emparejada, el cobro queda sin factura.
 
-## Integración con lo que ya existe (sin romper MP vs BC)
-- **Base de datos** — migración `003`:
+## Segunda parte: guardar (pendiente, con archivos reales)
+- **Base de datos** — migración nueva (004 o la que siga):
   - `conciliaciones.tipo text not null default 'mp_bc' check (tipo in ('mp_bc','mp_arca'))`; las filas
     existentes quedan como `mp_bc`.
   - La unicidad pasa de `(sucursal_id, periodo)` a `(sucursal_id, periodo, tipo)`.
@@ -78,15 +89,9 @@ Sin ID común entre MP y ARCA: se empareja por datos. Cada factura y cada cobro 
     (`cuit_emisor`, `cbte_tipo`, `punto_venta`, `cbte_numero`, `cae`, `fecha_factura`, `importe_factura`).
   - Los totales específicos de ARCA (facturado, notas de crédito, sin cobro MP) pueden ir en columnas nuevas
     o en un `jsonb` `totales_extra`; decidir al implementar.
-- **Motor**: módulo nuevo `app/conciliacion/arca.py` (funciones puras, con tests). `engine.py` (MP vs BC)
-  **no se toca**: sus tests de regresión de oct/nov 2026 tienen que seguir pasando. Lo común (leer el archivo MP,
-  tolerancia, detección de periodo) se mueve a un módulo compartido solo si hace falta, sin cambiar resultados.
-- **API**: `POST /conciliaciones` suma el campo `tipo` (default `mp_bc`); la segunda zona de archivo recibe el
-  REPORTE BC o Mis Comprobantes según el tipo. `GET /conciliaciones?tipo=`.
-- **Storage**: ruta `<sucursal>/<AAAA-MM>/<tipo>/...`.
-- **Pantalla**: selector arriba **"MP vs Reporte BC | MP vs ARCA"**. Mismo diseño de bloques
-  (`docs/diseno/`); cambian el texto de la segunda zona de carga, las tarjetas de indicadores y los tipos de
-  excepción. Histórico y gráfico filtrados por tipo.
+- **Motor**: `engine.py` (MP vs BC) no se toca.
+- **Storage**: guardar también el export de ARCA, en la carpeta del mes.
+- **Pantalla**: histórico, reclamos y notas en el tab; mostrarlo también al rol consulta (hoy no lo ve).
 - **Alertas**: reglas propias más adelante (ej. "cobros sin factura" por encima de un piso), con la misma tabla.
 
 ## Integración con ARCA: decisión

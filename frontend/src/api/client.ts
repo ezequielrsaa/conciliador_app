@@ -1,7 +1,7 @@
 // Único punto de contacto con la API. Cada pedido lleva el token de la sesión; la sucursal y el rol los decide la API.
 import { obtenerToken } from './sesion'
 import type {
-  Conciliacion, DetalleConciliacion, EstadoConciliacion, EstadoReclamo, Excepcion, Rol, TipoExcepcion,
+  Conciliacion, DetalleConciliacion, EstadoConciliacion, EstadoReclamo, Excepcion, ResultadoArca, Rol, TipoExcepcion,
   Usuario, UsuarioSucursal,
 } from './tipos'
 
@@ -83,6 +83,21 @@ const conCuerpo = (method: string, cuerpo: unknown): RequestInit => ({
   body: JSON.stringify(cuerpo),
 })
 
+async function descargar(resp: Response, nombre: string) {
+  const url = URL.createObjectURL(await resp.blob())
+  const a = Object.assign(document.createElement('a'), { href: url, download: nombre })
+  document.body.append(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}
+
+const conArchivoArca = (archivo: File): RequestInit => {
+  const body = new FormData()
+  body.append('archivo_arca', archivo)
+  return { method: 'POST', body }
+}
+
 export const api = {
   yo: () => json<Usuario>('/yo'),
 
@@ -110,15 +125,14 @@ export const api = {
   cambiarEstado: (id: string, estado: EstadoConciliacion) =>
     json<Conciliacion>(`/conciliaciones/${id}`, conCuerpo('PATCH', { estado })),
 
-  async descargarExcepciones(id: string, nombre: string) {
-    const blob = await (await pedir(`/conciliaciones/${id}/excepciones.xlsx`)).blob()
-    const url = URL.createObjectURL(blob)
-    const a = Object.assign(document.createElement('a'), { href: url, download: nombre })
-    document.body.append(a)
-    a.click()
-    a.remove()
-    URL.revokeObjectURL(url)
-  },
+  descargarExcepciones: async (id: string, nombre: string) =>
+    descargar(await pedir(`/conciliaciones/${id}/excepciones.xlsx`), nombre),
+
+  // MP vs ARCA: no guarda nada, así que el Excel vuelve a mandar el archivo.
+  cruzarConArca: (id: string, archivo: File) =>
+    json<ResultadoArca>(`/conciliaciones/${id}/arca`, conArchivoArca(archivo)),
+  descargarCruceArca: async (id: string, archivo: File, nombre: string) =>
+    descargar(await pedir(`/conciliaciones/${id}/arca/excepciones.xlsx`, conArchivoArca(archivo)), nombre),
 
   /**
    * Sube los dos reportes. Usa XMLHttpRequest (no fetch) para informar el progreso de la subida.

@@ -9,7 +9,7 @@ interface Props {
   conciliacion: Conciliacion
 }
 
-function Indicador({ titulo, valor, detalle, color }: { titulo: string; valor: string; detalle: ReactNode; color?: 'naranja' | 'azul' }) {
+export function Indicador({ titulo, valor, detalle, color }: { titulo: string; valor: string; detalle: ReactNode; color?: 'naranja' | 'azul' }) {
   return (
     <div className="tarjeta indicador">
       <span className="secundario">{titulo}</span>

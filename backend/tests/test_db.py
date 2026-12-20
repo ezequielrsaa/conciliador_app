@@ -18,11 +18,12 @@ from fastapi.testclient import TestClient
 from app.db import ArchivoRepetido, MesYaCargado, Repositorio
 from app.main import app, get_repo, get_storage, get_usuarios_auth, get_verificador
 from app.servicios import PeriodoInvalido, cargar_conciliacion
-from app.storage import StorageNulo
+from app.storage import ArchivoNoGuardado, StorageNulo
 from app.usuarios_auth import UsuariosAuthFalso
 from scripts.aplicar_migraciones import aplicar
 from tests.sesion import sesion, verificador
 from tests.test_api import xlsx
+from tests.test_arca import CIERRE, factura, xlsx_arca
 from tests.test_engine import fila
 
 URL = os.environ.get("TEST_DATABASE_URL")
@@ -242,6 +243,54 @@ def test_api_completa(repo, api):
     assert x.status_code == 200 and x.content[:2] == b"PK"
     columnas = set(pd.read_excel(io.BytesIO(x.content)).columns)
     assert "id_boleta" in columnas and not any(c.startswith("actualizado") for c in columnas)
+
+
+class StorageMemoria:
+    def __init__(self):
+        self.archivos = {}
+
+    def subir(self, ruta, contenido, tipo=None):
+        self.archivos[ruta] = contenido
+
+    def bajar(self, ruta):
+        if ruta not in self.archivos:
+            raise ArchivoNoGuardado(ruta)
+        return self.archivos[ruta]
+
+
+def test_mp_vs_arca(repo, api):
+    storage = StorageMemoria()
+    app.dependency_overrides[get_storage] = lambda: storage
+    suc = repo.crear_sucursal("Test")
+    cli, consulta = ingresar(repo, api, suc, "carga"), ingresar(repo, api, suc, "consulta")
+    ajeno = ingresar(repo, api, repo.crear_sucursal("Otra"), "admin")
+    cid = cli.post("/conciliaciones", files=archivos()).json()["id"]
+    antes = cli.get("/conciliaciones").json()
+
+    # El mes tiene 3 cobros de MP del DNI 1, por $100
+    comprobantes = [factura(i, "1") for i in range(2)] + [factura(10 + i, "7") for i in range(201)]
+    files = {"archivo_arca": ("arca.xlsx", xlsx_arca([*comprobantes, CIERRE]))}
+    ruta = f"/conciliaciones/{cid}/arca"
+    r = cli.post(ruta, files=files)
+    assert r.status_code == 200, r.text
+    assert r.json()["estados"]["Con factura"]["cantidad"] == 2
+    assert r.json()["estados"]["Cobro sin factura"]["cantidad"] == 1
+    assert r.json()["estados"]["Factura sin explicar"]["cantidad"] == 201
+    assert len(r.json()["detalle"]) == 1 + 200                                       # recortado en pantalla
+    x = cli.post(f"{ruta}/excepciones.xlsx", files=files)
+    assert len(pd.read_excel(io.BytesIO(x.content), engine="openpyxl")) == 1 + 201    # completo en el Excel
+    assert cli.get("/conciliaciones").json() == antes                                # no guarda nada
+
+    for r_ in (ruta, f"{ruta}/excepciones.xlsx"):
+        assert consulta.post(r_, files=files).status_code == 403
+        assert ajeno.post(r_, files=files).status_code == 404
+    assert cli.post(ruta, files={"archivo_arca": ("x.xlsx", xlsx_arca([]))}).status_code == 422
+    assert cli.post(ruta, files={"archivo_arca": ("x.xlsx", b"no es un excel")}).status_code == 422
+
+    for roto in ({k: b"otra cosa" for k in storage.archivos}, {}):
+        storage.archivos = roto
+        r = cli.post(ruta, files=files)
+        assert r.status_code == 409 and "11/2026" in r.json()["detail"]
 
 
 def test_auditoria(repo, api):

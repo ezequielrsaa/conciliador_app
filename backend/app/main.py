@@ -9,6 +9,7 @@ salen de la tabla `usuarios`. Ver = cualquier rol; cargar y editar = admin y car
 from __future__ import annotations
 
 import io
+from collections import Counter
 from functools import lru_cache
 from typing import Literal
 from uuid import UUID
@@ -22,10 +23,11 @@ from pydantic import BaseModel, model_validator
 
 from app.auth import AuthNoDisponible, TokenInvalido, Usuario, VerificadorJWT
 from app.conciliacion import ReporteInvalido, conciliar_archivos
+from app.conciliacion.arca import ResultadoArca
 from app.config import get_settings
 from app.db import (ArchivoRepetido, MesYaCargado, NoEncontrado, Repositorio, UltimoAdmin)
-from app.servicios import (DatosUsuarioInvalidos, PeriodoInvalido, cargar_conciliacion, crear_usuario,
-                           validar_password)
+from app.servicios import (DatosUsuarioInvalidos, OriginalesNoDisponibles, PeriodoInvalido, cargar_conciliacion,
+                           conciliar_con_arca, crear_usuario, validar_password)
 from app.storage import StorageNulo, StorageSupabase
 from app.usuarios_auth import EmailEnUso, ErrorAuth, UsuariosAuthSupabase
 
@@ -211,6 +213,43 @@ def excepciones_excel(conciliacion_id: UUID, repo: Repositorio = Depends(get_rep
             fila.pop(k, None)
     return _excel({"Excepciones": exc, "Por negocio": c["por_negocio"]},
                   f"excepciones_{c['periodo']:%Y-%m}.xlsx")
+
+
+# --- MP vs ARCA (por ahora sin guardar: falta validar las reglas con facturas reales) ---
+FILAS_POR_ESTADO = 200     # en pantalla; el Excel las trae todas
+
+
+def _cruce_arca(conciliacion_id: UUID, archivo_arca: UploadFile = File(..., description="Mis Comprobantes Emitidos"),
+                repo: Repositorio = Depends(get_repo), storage=Depends(get_storage),
+                usuario: Usuario = Depends(puede_cargar)) -> ResultadoArca:
+    try:
+        return conciliar_con_arca(repo, storage, usuario.sucursal_id, conciliacion_id, archivo_arca.file.read())
+    except NoEncontrado as ex:
+        raise HTTPException(404, str(ex)) from ex
+    except ReporteInvalido as ex:
+        raise HTTPException(422, str(ex)) from ex
+    except OriginalesNoDisponibles as ex:
+        raise HTTPException(409, str(ex)) from ex
+
+
+@app.post("/conciliaciones/{conciliacion_id}/arca")
+def cruzar_con_arca(r: ResultadoArca = Depends(_cruce_arca)) -> dict:
+    """Cruza un mes ya cargado contra las facturas de ARCA, sin guardar nada."""
+    vistas: Counter = Counter()
+    detalle = []
+    for fila in r.detalle:
+        vistas[fila["estado"]] += 1
+        if vistas[fila["estado"]] <= FILAS_POR_ESTADO:
+            detalle.append(fila)
+    return {**r.to_dict(), "detalle": detalle}
+
+
+@app.post("/conciliaciones/{conciliacion_id}/arca/excepciones.xlsx")
+def cruzar_con_arca_excel(r: ResultadoArca = Depends(_cruce_arca)):
+    """Igual que /arca, con todo el detalle en Excel."""
+    resumen = [{"estado": estado, **v} for estado, v in r.estados.items()]
+    return _excel({"Detalle": r.detalle, "Resumen": resumen, "Sin factura por sede": r.sin_factura_por_sede},
+                  f"mp_vs_arca_{r.periodo}.xlsx")
 
 
 def _pide_un_cambio(cambio: BaseModel) -> BaseModel:

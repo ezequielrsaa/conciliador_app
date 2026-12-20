@@ -20,6 +20,10 @@ def headers_clave_secreta(key: str) -> dict[str, str]:
     return headers
 
 
+class ArchivoNoGuardado(Exception):
+    """El original no está en Storage."""
+
+
 class StorageSupabase:
     def __init__(self, supabase_url: str, service_role_key: str, bucket: str = "reportes"):
         self.base = supabase_url.rstrip("/")
@@ -35,9 +39,19 @@ class StorageSupabase:
         r.raise_for_status()
         return ruta
 
+    def bajar(self, ruta: str) -> bytes:
+        r = httpx.get(f"{self.base}/storage/v1/object/{self.bucket}/{quote(ruta)}", headers=self.headers, timeout=120)
+        if r.status_code in (400, 404):     # Storage responde 400 con "not_found" en el cuerpo
+            raise ArchivoNoGuardado(ruta)
+        r.raise_for_status()
+        return r.content
+
 
 class StorageNulo:
     """Para desarrollo y tests: no guarda nada."""
+
+    def bajar(self, ruta: str) -> bytes:
+        raise ArchivoNoGuardado(ruta)
 
     def subir(self, ruta: str, contenido: bytes, tipo: str = TIPO_XLSX) -> str:
         return ruta

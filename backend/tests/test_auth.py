@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from app.auth import AuthNoDisponible, TokenInvalido, VerificadorJWT
 from app.main import app, get_repo, get_verificador
 from app.servicios import DatosUsuarioInvalidos, crear_usuario
+from app.storage import ArchivoNoGuardado, StorageSupabase
 from app.usuarios_auth import EmailEnUso, ErrorAuth, UsuariosAuthFalso, UsuariosAuthSupabase
 from tests.sesion import URL, token, verificador
 
@@ -88,6 +89,24 @@ def test_cliente_de_auth():
         _auth(httpx.Response(422, json={"error_code": "email_exists"}), []).crear("a@b.com", "secreta123")
     with pytest.raises(ErrorAuth):
         _auth(httpx.Response(500, text="<html>"), []).crear("a@b.com", "secreta123")
+
+
+def test_bajar_de_storage(monkeypatch):
+    storage = StorageSupabase(URL, "sb_secret_x")
+    respuestas = iter([httpx.Response(200, content=b"xlsx"), httpx.Response(400, json={"error": "not_found"}),
+                       httpx.Response(500)])
+
+    def get(url, **kw):
+        assert url == f"{URL}/storage/v1/object/reportes/s/2026-11/mp_a.xlsx" and kw["headers"]["apikey"] == "sb_secret_x"
+        r = next(respuestas)
+        r.request = httpx.Request("GET", url)
+        return r
+    monkeypatch.setattr(httpx, "get", get)
+    assert storage.bajar("s/2026-11/mp_a.xlsx") == b"xlsx"
+    with pytest.raises(ArchivoNoGuardado):
+        storage.bajar("s/2026-11/mp_a.xlsx")
+    with pytest.raises(httpx.HTTPStatusError):      # una caída de Storage no es "volvé a cargar el mes"
+        storage.bajar("s/2026-11/mp_a.xlsx")
 
 
 def test_si_falla_la_base_se_borra_la_cuenta():

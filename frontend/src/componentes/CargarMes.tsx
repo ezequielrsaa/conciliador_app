@@ -24,7 +24,7 @@ interface Props {
   onCargado: (c: Conciliacion) => void
 }
 
-const esXlsx = (f: File) => /\.xlsx$/i.test(f.name)
+export const esXlsx = (f: File) => /\.xlsx$/i.test(f.name)
 
 function IconoSubir() {
   return (
@@ -35,9 +35,49 @@ function IconoSubir() {
   )
 }
 
+/** Zona para arrastrar o elegir un .xlsx. Puede recibir más de uno: decide quien la usa. */
+export function ZonaArchivo({ titulo, ayuda, archivo: f, ocupado, onArchivos }: {
+  titulo: string
+  ayuda: string
+  archivo: File | null
+  ocupado: boolean
+  onArchivos: (lista: FileList | null) => void
+}) {
+  const [arrastrando, setArrastrando] = useState(false)
+
+  function soltar(e: DragEvent) {
+    e.preventDefault()
+    setArrastrando(false)
+    if (!ocupado) onArchivos(e.dataTransfer.files)
+  }
+
+  return (
+    <label
+      className={`zona${arrastrando ? ' zona-activa' : ''}${f ? ' zona-lista' : ''}`}
+      onDragOver={(e) => { e.preventDefault(); setArrastrando(true) }}
+      onDragLeave={() => setArrastrando(false)}
+      onDrop={soltar}
+    >
+      <input
+        type="file"
+        accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        disabled={ocupado}
+        onChange={(e) => { onArchivos(e.target.files); e.target.value = '' }}
+        aria-label={`Elegí el archivo ${titulo}`}
+      />
+      <IconoSubir />
+      <div className="zona-textos">
+        <span className="zona-titulo">{titulo}</span>
+        <span className="zona-detalle">
+          {f ? `${f.name} · ${(f.size / 1024 / 1024).toLocaleString('es-AR', { maximumFractionDigits: 1 })} MB` : ayuda}
+        </span>
+      </div>
+    </label>
+  )
+}
+
 export function CargarMes({ mesSiguiente, onCargado }: Props) {
   const [archivos, setArchivos] = useState<Record<Clave, File | null>>({ mp: null, bc: null })
-  const [arrastrando, setArrastrando] = useState<Clave | null>(null)
   const [estado, setEstado] = useState<Estado>({ fase: 'inicial' })
   const [aviso, setAviso] = useState<string | null>(null)
   const ocupado = estado.fase === 'subiendo' || estado.fase === 'conciliando'
@@ -61,12 +101,6 @@ export function CargarMes({ mesSiguiente, onCargado }: Props) {
       }
     }
     setArchivos(nuevos)
-  }
-
-  function soltar(zona: Clave, e: DragEvent) {
-    e.preventDefault()
-    setArrastrando(null)
-    if (!ocupado) recibir(zona, e.dataTransfer.files)
   }
 
   async function conciliar(reemplazar = false) {
@@ -103,33 +137,10 @@ export function CargarMes({ mesSiguiente, onCargado }: Props) {
       </div>
 
       <div className="carga">
-        {(Object.keys(ZONAS) as Clave[]).map((k) => {
-          const f = archivos[k]
-          return (
-            <label
-              key={k}
-              className={`zona${arrastrando === k ? ' zona-activa' : ''}${f ? ' zona-lista' : ''}`}
-              onDragOver={(e) => { e.preventDefault(); setArrastrando(k) }}
-              onDragLeave={() => setArrastrando(null)}
-              onDrop={(e) => soltar(k, e)}
-            >
-              <input
-                type="file"
-                accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                disabled={ocupado}
-                onChange={(e) => { recibir(k, e.target.files); e.target.value = '' }}
-                aria-label={`Elegí el archivo ${ZONAS[k].titulo}`}
-              />
-              <IconoSubir />
-              <div className="zona-textos">
-                <span className="zona-titulo">{ZONAS[k].titulo}</span>
-                <span className="zona-detalle">
-                  {f ? `${f.name} · ${(f.size / 1024 / 1024).toLocaleString('es-AR', { maximumFractionDigits: 1 })} MB` : ZONAS[k].ayuda}
-                </span>
-              </div>
-            </label>
-          )
-        })}
+        {(Object.keys(ZONAS) as Clave[]).map((k) => (
+          <ZonaArchivo key={k} titulo={ZONAS[k].titulo} ayuda={ZONAS[k].ayuda} archivo={archivos[k]} ocupado={ocupado}
+            onArchivos={(lista) => recibir(k, lista)} />
+        ))}
         <button
           type="button"
           className="boton boton-negro"
